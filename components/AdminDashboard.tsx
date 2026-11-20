@@ -948,7 +948,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </div>
                 <button
                   onClick={() => eventSelectMode ? exitEventSelectMode() : setEventSelectMode(true)}
-                  className={`flex-1 sm:flex-none px-3 py-2 rounded-lg text-sm font-medium shadow-sm flex items-center justify-center gap-2 border transition ${eventSelectMode ? 'bg-red-600 text-white border-red-600 hover:bg-red-700' : 'bg-white dark:bg-gray-800 text-red-600 dark:text-red-400 border-red-200 dark:border-red-800 hover:bg-red-50 dark:hover:bg-red-900/30'}`}
+                  className={`flex-1 sm:flex-none px-3 py-2 rounded-lg text-sm font-medium shadow-sm flex items-center justify-center gap-2 transition ${eventSelectMode ? 'bg-gray-600 hover:bg-gray-700 text-white' : 'bg-red-600 hover:bg-red-700 text-white'}`}
                   title="Toplu Silme"
                 >
                   {eventSelectMode ? <X size={16} /> : <Trash2 size={16} />} {eventSelectMode ? 'Vazgeç' : 'Toplu Sil'}
@@ -970,7 +970,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     setUserSelectMode(true);
                     if (!expandedUserTabs.includes('system-users')) toggleUserTab('system-users');
                   }}
-                  className={`flex-1 sm:flex-none px-3 py-2 rounded-lg text-sm font-medium shadow-sm flex items-center justify-center gap-2 border transition ${userSelectMode ? 'bg-red-600 text-white border-red-600 hover:bg-red-700' : 'bg-white dark:bg-gray-800 text-red-600 dark:text-red-400 border-red-200 dark:border-red-800 hover:bg-red-50 dark:hover:bg-red-900/30'}`}
+                  className={`flex-1 sm:flex-none px-3 py-2 rounded-lg text-sm font-medium shadow-sm flex items-center justify-center gap-2 transition ${userSelectMode ? 'bg-gray-600 hover:bg-gray-700 text-white' : 'bg-red-600 hover:bg-red-700 text-white'}`}
                   title="Toplu Silme"
                 >
                   {userSelectMode ? <X size={16} /> : <Trash2 size={16} />} {userSelectMode ? 'Vazgeç' : 'Toplu Sil'}
