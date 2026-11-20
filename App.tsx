@@ -565,8 +565,8 @@ const App: React.FC = () => {
 
       // TanStack Query cache'ini de güncelle (Pasif etkinlikler onSnapshot'tan gelmediği için burada manuel güncellenmeli)
       if (updatedEvent.status === 'PASSIVE') {
-        const currentPassive = queryClient.getQueryData<Event[]>(['passiveEvents']) || [];
-        queryClient.setQueryData(['passiveEvents'], currentPassive.map(e =>
+        const currentPassive = queryClient.getQueryData<Event[]>(['events', 'passive']) || [];
+        queryClient.setQueryData(['events', 'passive'], currentPassive.map(e =>
           e.id === updatedEvent.id ? { ...e, ...updatedEvent, currentCount: e.currentCount } : e
         ));
       }
@@ -581,6 +581,13 @@ const App: React.FC = () => {
     const remainingEvents = events.filter(e => e.id !== id);
     setEvents(remainingEvents);
     localStorage.setItem('geds_events_cache', JSON.stringify(remainingEvents));
+    // Pasif etkinlikler TanStack Query cache'inden geliyor; anında kaybolması için oradan da çıkar
+    const previousPassiveSingle = queryClient.getQueryData<Event[]>(['events', 'passive']);
+    if (previousPassiveSingle) {
+      const nextPassive = previousPassiveSingle.filter(e => e.id !== id);
+      queryClient.setQueryData(['events', 'passive'], nextPassive);
+      localStorage.setItem('geds_passive_events_cache_all', JSON.stringify(nextPassive));
+    }
 
     try {
       await deleteDoc(doc(db, 'events', id));
@@ -589,6 +596,60 @@ const App: React.FC = () => {
       // Rollback
       setEvents(events);
       localStorage.setItem('geds_events_cache', JSON.stringify(events));
+      if (previousPassiveSingle) {
+        queryClient.setQueryData(['events', 'passive'], previousPassiveSingle);
+        localStorage.setItem('geds_passive_events_cache_all', JSON.stringify(previousPassiveSingle));
+      }
+    }
+  };
+
+  // Toplu etkinlik silme (yeni özellik - mevcut tekli silme akışını değiştirmez)
+  const handleBulkDeleteEvents = async (ids: string[]) => {
+    if (!ids || ids.length === 0) return;
+    const idSet = new Set(ids);
+    const previousEvents = events;
+    const previousPassive = queryClient.getQueryData<Event[]>(['events', 'passive']);
+
+    // Optimistic Update
+    const remainingEvents = events.filter(e => !idSet.has(e.id));
+    setEvents(remainingEvents);
+    localStorage.setItem('geds_events_cache', JSON.stringify(remainingEvents));
+    if (previousPassive) {
+      const nextPassive = previousPassive.filter(e => !idSet.has(e.id));
+      queryClient.setQueryData(['events', 'passive'], nextPassive);
+      localStorage.setItem('geds_passive_events_cache_all', JSON.stringify(nextPassive));
+    }
+
+    try {
+      // Firestore batch limiti 500 - güvenli olması için 400'lük parçalar
+      const CHUNK_SIZE = 400;
+      for (let i = 0; i < ids.length; i += CHUNK_SIZE) {
+        const batch = writeBatch(db);
+        ids.slice(i, i + CHUNK_SIZE).forEach(id => batch.delete(doc(db, 'events', id)));
+        await batch.commit();
+      }
+    } catch (e) {
+      console.error("Error bulk deleting events: ", e);
+      alert("Toplu silme sırasında bir hata oluştu. Lütfen tekrar deneyin.");
+      // Rollback
+      setEvents(previousEvents);
+      localStorage.setItem('geds_events_cache', JSON.stringify(previousEvents));
+      if (previousPassive) {
+        queryClient.setQueryData(['events', 'passive'], previousPassive);
+        localStorage.setItem('geds_passive_events_cache_all', JSON.stringify(previousPassive));
+      }
+    }
+  };
+
+  // Toplu kullanıcı silme (yeni özellik - mevcut tekli silme akışını değiştirmez)
+  const handleBulkDeleteUsers = async (userIds: string[]) => {
+    const targetIds = userIds.filter(id => id !== session.currentUser?.id);
+    if (targetIds.length === 0) return;
+    const results = await Promise.allSettled(targetIds.map(id => deleteUserMutation.mutateAsync(id)));
+    const failed = results.filter(r => r.status === 'rejected').length;
+    if (failed > 0) {
+      console.error(`Bulk delete users: ${failed} kullanıcı silinemedi`);
+      alert(`${failed} kullanıcı silinemedi. Lütfen tekrar deneyin.`);
     }
   };
 
@@ -1029,6 +1090,8 @@ const App: React.FC = () => {
       onAddUser={handleAddUser}
       onUpdateUser={handleUpdateUser}
       onDeleteUser={handleDeleteUser}
+      onBulkDeleteEvents={handleBulkDeleteEvents}
+      onBulkDeleteUsers={handleBulkDeleteUsers}
       onUpdateEvent={handleUpdateEvent}
       onRefreshPassiveData={refreshPassiveData}
       onSyncEvent={handleSyncEventData}

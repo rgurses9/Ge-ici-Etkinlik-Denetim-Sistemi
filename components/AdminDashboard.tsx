@@ -43,6 +43,8 @@ interface AdminDashboardProps {
   onAddUser: (user: User) => Promise<void>;
   onUpdateUser: (user: User) => Promise<void>;
   onDeleteUser: (userId: string) => Promise<void>;
+  onBulkDeleteEvents?: (ids: string[]) => Promise<void>;
+  onBulkDeleteUsers?: (userIds: string[]) => Promise<void>;
   onUpdateEvent: (event: Event) => void;
   onRefreshPassiveData: (eventIds: string[]) => Promise<void>;
   onSyncEvent: (eventId: string, silent?: boolean) => Promise<void>;
@@ -64,6 +66,8 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
   onAddUser,
   onUpdateUser,
   onDeleteUser,
+  onBulkDeleteEvents,
+  onBulkDeleteUsers,
   onUpdateEvent,
   onRefreshPassiveData,
   onSyncEvent,
@@ -78,6 +82,78 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [editingEvent, setEditingEvent] = useState<Event | null>(null);
   const [fullScannedList, setFullScannedList] = useState<ScanEntry[]>([]);
   const [isLoadingAll, setIsLoadingAll] = useState(false);
+
+  // --- Toplu Silme (Bulk Delete) State ---
+  const [eventSelectMode, setEventSelectMode] = useState(false);
+  const [selectedEventIds, setSelectedEventIds] = useState<string[]>([]);
+  const [userSelectMode, setUserSelectMode] = useState(false);
+  const [selectedUserIds, setSelectedUserIds] = useState<string[]>([]);
+  const [isBulkDeleting, setIsBulkDeleting] = useState(false);
+
+  const toggleEventSelection = (id: string) => {
+    setSelectedEventIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
+  };
+  const toggleUserSelection = (id: string) => {
+    if (id === currentUser.id) return; // Kendini silemez
+    setSelectedUserIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
+  };
+  const exitEventSelectMode = () => { setEventSelectMode(false); setSelectedEventIds([]); };
+  const exitUserSelectMode = () => { setUserSelectMode(false); setSelectedUserIds([]); };
+
+  // Seçim listelerini güncel veriyle senkron tut (silinen öğeler seçimden düşer)
+  useEffect(() => {
+    setSelectedEventIds(prev => prev.filter(id => events.some(e => e.id === id)));
+  }, [events]);
+  useEffect(() => {
+    setSelectedUserIds(prev => prev.filter(id => users.some(u => u.id === id)));
+  }, [users]);
+
+  // Sekme değişince seçim modlarını kapat
+  useEffect(() => {
+    exitEventSelectMode();
+    exitUserSelectMode();
+  }, [activeTab]);
+
+  const handleBulkDeleteEventsClick = async () => {
+    if (selectedEventIds.length === 0) return;
+    const selected = events.filter(e => selectedEventIds.includes(e.id));
+    const totalScans = selected.reduce((sum, e) => sum + (e.currentCount || 0), 0);
+    const preview = selected.slice(0, 10).map(e => `• ${e.name}`).join('\n') + (selected.length > 10 ? `\n... ve ${selected.length - 10} etkinlik daha` : '');
+    const msg = `${selected.length} etkinliği silmek istediğinize emin misiniz?` +
+      (totalScans > 0 ? `\n\nSeçilen etkinliklerde toplam ${totalScans} kimlik okutulmuş.` : '') +
+      `\n\n${preview}\n\nBu işlem geri alınamaz.`;
+    if (!confirm(msg)) return;
+    setIsBulkDeleting(true);
+    try {
+      if (onBulkDeleteEvents) {
+        await onBulkDeleteEvents(selected.map(e => e.id));
+      } else {
+        for (const e of selected) await Promise.resolve(onDeleteEvent(e.id));
+      }
+      exitEventSelectMode();
+    } finally {
+      setIsBulkDeleting(false);
+    }
+  };
+
+  const handleBulkDeleteUsersClick = async () => {
+    const ids = selectedUserIds.filter(id => id !== currentUser.id);
+    if (ids.length === 0) return;
+    const selected = users.filter(u => ids.includes(u.id));
+    const preview = selected.slice(0, 10).map(u => `• ${u.username}`).join('\n') + (selected.length > 10 ? `\n... ve ${selected.length - 10} kullanıcı daha` : '');
+    if (!confirm(`${selected.length} kullanıcıyı silmek istediğinize emin misiniz?\n\n${preview}\n\nBu işlem geri alınamaz.`)) return;
+    setIsBulkDeleting(true);
+    try {
+      if (onBulkDeleteUsers) {
+        await onBulkDeleteUsers(ids);
+      } else {
+        for (const id of ids) await onDeleteUser(id);
+      }
+      exitUserSelectMode();
+    } finally {
+      setIsBulkDeleting(false);
+    }
+  };
 
   useEffect(() => {
     if (!viewingEvent) {
@@ -718,6 +794,30 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
     );
   };
 
+  // Toplu silme için ekranda görünen etkinlikler (aktif + devam eden + açık klasörlerdeki pasifler)
+  const visibleEventIds: string[] = [
+    ...activeEvents.map(e => e.id),
+    ...continuingEvents.map(e => e.id),
+    ...Object.entries(groupedPassiveEvents).flatMap(([year, monthsMap]) =>
+      expandedMonths.includes(year)
+        ? Object.entries(monthsMap)
+          .filter(([month]) => expandedMonths.includes(`${year}-${month}`))
+          .flatMap(([, evs]) => evs.map(e => e.id))
+        : []
+    )
+  ];
+
+  const renderEventCheckbox = (eventId: string) => (isAdmin && eventSelectMode) ? (
+    <input
+      type="checkbox"
+      className="w-4 h-4 mr-2 align-middle accent-red-600 cursor-pointer shrink-0"
+      checked={selectedEventIds.includes(eventId)}
+      onChange={() => toggleEventSelection(eventId)}
+      onClick={(e) => e.stopPropagation()}
+      title="Toplu silme için seç"
+    />
+  ) : null;
+
   if (activeAccreditationParams) {
     return (
       <AccreditationScreen
@@ -846,19 +946,90 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     onChange={handleEventExcelUpload}
                   />
                 </div>
+                <button
+                  onClick={() => eventSelectMode ? exitEventSelectMode() : setEventSelectMode(true)}
+                  className={`flex-1 sm:flex-none px-3 py-2 rounded-lg text-sm font-medium shadow-sm flex items-center justify-center gap-2 border transition ${eventSelectMode ? 'bg-red-600 text-white border-red-600 hover:bg-red-700' : 'bg-white dark:bg-gray-800 text-red-600 dark:text-red-400 border-red-200 dark:border-red-800 hover:bg-red-50 dark:hover:bg-red-900/30'}`}
+                  title="Toplu Silme"
+                >
+                  {eventSelectMode ? <X size={16} /> : <Trash2 size={16} />} {eventSelectMode ? 'Vazgeç' : 'Toplu Sil'}
+                </button>
               </>
             )}
 
             {isAdmin && activeTab === 'USERS' && (
-              <button
-                onClick={() => setShowAddUserModal(true)}
-                className="flex-1 sm:flex-none px-3 py-2 bg-secondary-600 text-white rounded-lg text-sm font-medium hover:bg-secondary-700 shadow-sm flex items-center justify-center gap-2"
-              >
-                <Plus size={16} /> Ekle
-              </button>
+              <>
+                <button
+                  onClick={() => setShowAddUserModal(true)}
+                  className="flex-1 sm:flex-none px-3 py-2 bg-secondary-600 text-white rounded-lg text-sm font-medium hover:bg-secondary-700 shadow-sm flex items-center justify-center gap-2"
+                >
+                  <Plus size={16} /> Ekle
+                </button>
+                <button
+                  onClick={() => {
+                    if (userSelectMode) { exitUserSelectMode(); return; }
+                    setUserSelectMode(true);
+                    if (!expandedUserTabs.includes('system-users')) toggleUserTab('system-users');
+                  }}
+                  className={`flex-1 sm:flex-none px-3 py-2 rounded-lg text-sm font-medium shadow-sm flex items-center justify-center gap-2 border transition ${userSelectMode ? 'bg-red-600 text-white border-red-600 hover:bg-red-700' : 'bg-white dark:bg-gray-800 text-red-600 dark:text-red-400 border-red-200 dark:border-red-800 hover:bg-red-50 dark:hover:bg-red-900/30'}`}
+                  title="Toplu Silme"
+                >
+                  {userSelectMode ? <X size={16} /> : <Trash2 size={16} />} {userSelectMode ? 'Vazgeç' : 'Toplu Sil'}
+                </button>
+              </>
             )}
           </div>
         </div>
+
+        {/* Toplu Silme Seçim Çubuğu */}
+        {isAdmin && ((activeTab === 'EVENTS' && eventSelectMode) || (activeTab === 'USERS' && userSelectMode)) && (() => {
+          const isEvents = activeTab === 'EVENTS';
+          const selectableIds = isEvents ? visibleEventIds : users.filter(u => u.id !== currentUser.id).map(u => u.id);
+          const selectedIds = isEvents ? selectedEventIds : selectedUserIds;
+          const allSelected = selectableIds.length > 0 && selectableIds.every(id => selectedIds.includes(id));
+          const setSelected = isEvents ? setSelectedEventIds : setSelectedUserIds;
+          return (
+            <div className="sticky top-0 z-30 mb-4 flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/20 shadow-sm">
+              <div className="flex items-center gap-3 text-sm">
+                <label className="flex items-center gap-2 cursor-pointer font-medium text-gray-700 dark:text-gray-200">
+                  <input
+                    type="checkbox"
+                    className="w-4 h-4 accent-red-600 cursor-pointer"
+                    checked={allSelected}
+                    onChange={() => {
+                      if (allSelected) {
+                        setSelected(prev => prev.filter(id => !selectableIds.includes(id)));
+                      } else {
+                        setSelected(prev => Array.from(new Set([...prev, ...selectableIds])));
+                      }
+                    }}
+                  />
+                  {isEvents ? 'Görünen Tümünü Seç' : 'Tümünü Seç'}
+                </label>
+                <span className="text-red-700 dark:text-red-300 font-bold">{selectedIds.length} seçildi</span>
+                {isEvents && (
+                  <span className="hidden sm:inline text-[11px] text-gray-500 dark:text-gray-400">(Pasif etkinlikleri seçmek için ilgili ay klasörünü açın)</span>
+                )}
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => setSelected([])}
+                  disabled={selectedIds.length === 0 || isBulkDeleting}
+                  className="px-3 py-1.5 rounded-lg text-sm font-medium bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700 disabled:opacity-50 transition"
+                >
+                  Seçimi Temizle
+                </button>
+                <button
+                  onClick={isEvents ? handleBulkDeleteEventsClick : handleBulkDeleteUsersClick}
+                  disabled={selectedIds.length === 0 || isBulkDeleting}
+                  className="px-3 py-1.5 rounded-lg text-sm font-bold bg-red-600 text-white hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 shadow-sm transition"
+                >
+                  {isBulkDeleting ? <Loader2 size={16} className="animate-spin" /> : <Trash2 size={16} />}
+                  Seçilenleri Sil ({selectedIds.length})
+                </button>
+              </div>
+            </div>
+          );
+        })()}
 
         {activeTab === 'EVENTS' ? (
           <>
@@ -880,6 +1051,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           </div>
                         )}
                         <h4 className={`font-bold ${textColor} text-xs`}>
+                          {renderEventCheckbox(event.id)}
                           {event.name}
                         </h4>
 
@@ -1030,6 +1202,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             <div className="flex-1 min-w-0 space-y-2 w-full">
                               <div className="flex items-center gap-2">
                                 <h4 className="font-bold text-gray-900 dark:text-white text-xs">
+                                  {renderEventCheckbox(event.id)}
                                   {event.name}
                                 </h4>
                                 <span className="px-2 py-0.5 bg-green-100 dark:bg-green-900/40 text-green-700 dark:text-green-400 text-[10px] font-bold rounded-full border border-green-200 dark:border-green-800">
@@ -1336,6 +1509,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                               <div key={event.id} className={`rounded-lg p-2.5 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 transition ${cardClass}`}>
                                                 <div className="w-full sm:w-auto">
                                                   <h4 className="font-bold text-gray-800 dark:text-white text-xs flex flex-wrap gap-1 items-center">
+                                                    {renderEventCheckbox(event.id)}
                                                     {event.name}
                                                     {isRecent && hasUnknownPersonnel && (
                                                       <span className="flex items-center gap-1 text-[10px] bg-[#3f1616] text-red-500 px-2 py-0.5 rounded-full border border-red-900/50 whitespace-nowrap ml-2">
@@ -1490,6 +1664,16 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     {users.map((user) => (
                       <div key={user.id} className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-5 shadow-sm hover:shadow-md transition flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                         <div className="flex items-center gap-4">
+                          {userSelectMode && (
+                            <input
+                              type="checkbox"
+                              className="w-5 h-5 accent-red-600 cursor-pointer shrink-0 disabled:cursor-not-allowed disabled:opacity-40"
+                              checked={selectedUserIds.includes(user.id)}
+                              disabled={user.id === currentUser.id}
+                              onChange={() => toggleUserSelection(user.id)}
+                              title={user.id === currentUser.id ? 'Kendinizi silemezsiniz' : 'Toplu silme için seç'}
+                            />
+                          )}
                           <div className="w-10 h-10 rounded-full bg-gray-100 dark:bg-gray-700 flex items-center justify-center text-gray-500 dark:text-gray-400 shrink-0">
                             <UserIcon size={20} />
                           </div>
