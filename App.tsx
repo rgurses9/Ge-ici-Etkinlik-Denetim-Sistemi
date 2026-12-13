@@ -1,6 +1,15 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useUsers, useAddUser, useUpdateUser, useDeleteUser, usePassiveEvents } from './hooks/useFirestoreQueries';
+import {
+  useInactivityLogout,
+  INACTIVITY_TIMEOUT_MS,
+  LAST_ACTIVITY_STORAGE_KEY,
+  AUTO_LOGOUT_NOTICE_KEY,
+  AUTO_LOGOUT_MESSAGE,
+  writeLastActivity,
+  isInactivityExpired
+} from './hooks/useInactivityLogout';
 import Login from './components/Login';
 import AdminDashboard from './components/AdminDashboard';
 import AuditScreen from './components/AuditScreen';
@@ -65,7 +74,19 @@ const App: React.FC = () => {
     const savedSession = localStorage.getItem('geds_session');
     if (savedSession) {
       try {
-        return JSON.parse(savedSession);
+        const parsedSession: SessionState = JSON.parse(savedSession);
+        if (parsedSession.isAuthenticated && isInactivityExpired(INACTIVITY_TIMEOUT_MS)) {
+          localStorage.removeItem('geds_session');
+          localStorage.removeItem('geds_active_event_id');
+          localStorage.removeItem('geds_active_company_name');
+          localStorage.removeItem(LAST_ACTIVITY_STORAGE_KEY);
+          localStorage.setItem(AUTO_LOGOUT_NOTICE_KEY, AUTO_LOGOUT_MESSAGE);
+          return {
+            isAuthenticated: false,
+            currentUser: null,
+          };
+        }
+        return parsedSession;
       } catch (e) {
         console.error('Failed to parse session from localStorage', e);
       }
@@ -74,6 +95,14 @@ const App: React.FC = () => {
       isAuthenticated: false,
       currentUser: null,
     };
+  });
+
+  const [logoutNotice, setLogoutNotice] = useState<string | null>(() => {
+    try {
+      return localStorage.getItem(AUTO_LOGOUT_NOTICE_KEY);
+    } catch {
+      return null;
+    }
   });
 
   // --- TanStack Query ---
@@ -498,24 +527,56 @@ const App: React.FC = () => {
 
   // --- Handlers ---
 
+  const clearLogoutNotice = useCallback(() => {
+    setLogoutNotice(null);
+    try {
+      localStorage.removeItem(AUTO_LOGOUT_NOTICE_KEY);
+    } catch {
+      // silent
+    }
+  }, []);
+
   const handleLogin = (user: User) => {
     const newSession = {
       isAuthenticated: true,
       currentUser: user,
     };
+    clearLogoutNotice();
+    writeLastActivity(Date.now());
     setSession(newSession);
     localStorage.setItem('geds_session', JSON.stringify(newSession));
   };
 
-  const handleLogout = () => {
+  const handleLogout = useCallback(() => {
     setSession({
       isAuthenticated: false,
       currentUser: null,
     });
     setActiveEventId(null);
+    setActiveCompanyName(null);
     localStorage.removeItem('geds_session');
     localStorage.removeItem('geds_active_event_id');
-  };
+    localStorage.removeItem('geds_active_company_name');
+    localStorage.removeItem(LAST_ACTIVITY_STORAGE_KEY);
+  }, []);
+
+  const handleAutoLogout = useCallback(() => {
+    handleLogout();
+    try {
+      localStorage.setItem(AUTO_LOGOUT_NOTICE_KEY, AUTO_LOGOUT_MESSAGE);
+    } catch {
+      // silent
+    }
+    setLogoutNotice(AUTO_LOGOUT_MESSAGE);
+  }, [handleLogout]);
+
+  // Hareketsizlik nedeniyle otomatik çıkış (çoklu sekme ve arka plan destekli)
+  useInactivityLogout({
+    isAuthenticated: session.isAuthenticated && !!session.currentUser,
+    onAutoLogout: handleAutoLogout,
+    onExternalLogout: handleLogout,
+    timeoutMs: INACTIVITY_TIMEOUT_MS,
+  });
 
   const handleAddEvent = async (event: Event) => {
     // 1. Prepare clean payload (Firestore doesn't like 'undefined')
@@ -1033,6 +1094,8 @@ const App: React.FC = () => {
         isDarkMode={isDarkMode}
         onToggleTheme={toggleTheme}
         onRefreshUsers={async () => await loadUsersFromFirebase(true)}
+        logoutNotice={logoutNotice}
+        onDismissLogoutNotice={clearLogoutNotice}
       />
     );
   }

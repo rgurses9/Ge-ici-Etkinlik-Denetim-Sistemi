@@ -11,9 +11,11 @@ interface LoginProps {
   onToggleTheme: () => void;
   onRefreshUsers?: () => Promise<void>;
   isLoading?: boolean;
+  logoutNotice?: string | null;
+  onDismissLogoutNotice?: () => void;
 }
 
-const Login: React.FC<LoginProps> = ({ users, onLogin, isDarkMode, onToggleTheme, onRefreshUsers, isLoading = false }) => {
+const Login: React.FC<LoginProps> = ({ users, onLogin, isDarkMode, onToggleTheme, onRefreshUsers, isLoading = false, logoutNotice = null, onDismissLogoutNotice }) => {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -220,6 +222,34 @@ const Login: React.FC<LoginProps> = ({ users, onLogin, isDarkMode, onToggleTheme
         </div>
 
         <form onSubmit={handleLogin} className="space-y-6">
+          {/* Otomatik Çıkış Bildirimi */}
+          {logoutNotice && (
+            <div
+              role="alert"
+              className="p-4 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-xl"
+            >
+              <div className="flex items-start gap-3">
+                <AlertCircle className="text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" size={20} />
+                <div className="flex-1 text-sm">
+                  <p className="font-bold text-amber-800 dark:text-amber-300 mb-1">Oturum Sonlandırıldı</p>
+                  <p className="text-amber-700 dark:text-amber-400 text-xs leading-relaxed">
+                    {logoutNotice}
+                  </p>
+                </div>
+                {onDismissLogoutNotice && (
+                  <button
+                    type="button"
+                    onClick={onDismissLogoutNotice}
+                    className="text-amber-500 hover:text-amber-700 dark:text-amber-400 dark:hover:text-amber-200 transition"
+                    aria-label="Bildirimi kapat"
+                  >
+                    <X size={16} />
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
           {/* Çerez Temizleme Uyarısı */}
           {showCacheClearButton && (
             <div className="p-4 bg-orange-50 dark:bg-orange-900/20 border border-orange-200 dark:border-orange-800 rounded-xl">
