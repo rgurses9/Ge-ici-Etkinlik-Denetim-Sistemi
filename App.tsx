@@ -51,6 +51,9 @@ const getDocsCacheFirst = async (q: any) => {
 
 const APP_VERSION = '1.0.1'; // Sürümü güncelleyerek tüm kullanıcılarda otomatik önbellek temizliği ve güncelleme tetikleyebilirsiniz
 
+// Etkinlik bitiş saatinden itibaren bu süre içinde kapatılmazsa otomatik sonlandırılır (3 saat)
+const AUTO_CLOSE_AFTER_END_MS = 3 * 60 * 60 * 1000;
+
 const CONCURRENT_LOGIN_MESSAGE =
   'Hesabınızla başka bir cihazdan giriş yapıldığı için bu cihazdaki oturumunuz sonlandırıldı.';
 
@@ -807,22 +810,48 @@ const App: React.FC = () => {
   };
 
   const handleReactivateEvent = async (id: string) => {
+    const reactivatedAt = Date.now();
+    autoClosingIdsRef.current.delete(id);
     // Optimistic Update
-    const updatedEvents = events.map(e => e.id === id ? { ...e, status: 'ACTIVE' as const, completionDuration: undefined } : e);
+    const updatedEvents = events.map(e => e.id === id
+      ? {
+          ...e,
+          status: 'ACTIVE' as const,
+          completionDuration: undefined,
+          completionType: undefined,
+          autoClosed: undefined,
+          reactivatedAt,
+        }
+      : e
+    );
     setEvents(updatedEvents);
     localStorage.setItem('geds_events_cache', JSON.stringify(updatedEvents));
+
+    const previousPassive = queryClient.getQueryData<Event[]>(['events', 'passive']);
+    if (previousPassive) {
+      const nextPassive = previousPassive.filter(e => e.id !== id);
+      queryClient.setQueryData(['events', 'passive'], nextPassive);
+      localStorage.setItem('geds_passive_events_cache_all', JSON.stringify(nextPassive));
+    }
 
     try {
       const eventRef = doc(db, 'events', id);
       await updateDoc(eventRef, {
         status: 'ACTIVE',
-        completionDuration: deleteField() // Correctly delete field
+        reactivatedAt,
+        completionDuration: deleteField(),
+        completionType: deleteField(),
+        autoClosed: deleteField(),
       });
     } catch (e) {
       console.error("Error reactivating event: ", e);
       // Rollback
       setEvents(events);
       localStorage.setItem('geds_events_cache', JSON.stringify(events));
+      if (previousPassive) {
+        queryClient.setQueryData(['events', 'passive'], previousPassive);
+        localStorage.setItem('geds_passive_events_cache_all', JSON.stringify(previousPassive));
+      }
     }
   };
 
@@ -840,18 +869,20 @@ const App: React.FC = () => {
     setActiveCompanyName(null);
   };
 
-  const handleMarkEventPassive = async (duration: string) => {
+  const handleMarkEventPassive = async (duration: string, completionType: 'COMPLETED' | 'INCOMPLETE' = 'COMPLETED') => {
     if (activeEventId) {
       try {
         setEvents(prev => prev.map(e => e.id === activeEventId
-          ? { ...e, status: 'PASSIVE' as const, completionDuration: duration }
+          ? { ...e, status: 'PASSIVE' as const, completionDuration: duration, completionType, autoClosed: false }
           : e
         ));
 
         const eventRef = doc(db, 'events', activeEventId);
         await updateDoc(eventRef, {
           status: 'PASSIVE',
-          completionDuration: duration
+          completionDuration: duration,
+          completionType,
+          autoClosed: false,
         });
 
         refetchPassiveEvents();
@@ -860,6 +891,106 @@ const App: React.FC = () => {
       }
     }
   };
+
+  // --- 3 Saat İçinde Kapatılmayan Etkinlikleri Otomatik Sonlandırma ---
+  const autoClosingIdsRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    if (!session.isAuthenticated) return;
+
+    const checkAndAutoCloseExpiredEvents = async () => {
+      const now = Date.now();
+      const expiredEvents = eventsRef.current.filter((event) => {
+        if (event.status !== 'ACTIVE') return false;
+        if (autoClosingIdsRef.current.has(event.id)) return false;
+
+        const endMs = new Date(event.endDate).getTime();
+        const startMs = new Date(event.startDate).getTime();
+        const baseMs = !isNaN(endMs) ? endMs : startMs;
+        if (isNaN(baseMs)) return false;
+
+        // İade edilmiş eski etkinliklerde iade zamanından itibaren yeni 3 saatlik pencere tanı
+        const referenceMs = Math.max(baseMs, event.reactivatedAt || 0);
+        return now - referenceMs >= AUTO_CLOSE_AFTER_END_MS;
+      });
+
+      if (expiredEvents.length === 0) return;
+
+      const closedUpdates: Record<string, { completionDuration: string; completionType: 'COMPLETED' | 'INCOMPLETE' }> = {};
+
+      for (const event of expiredEvents) {
+        autoClosingIdsRef.current.add(event.id);
+        const target = event.targetCount || 0;
+        const current = event.currentCount || 0;
+        const completionType: 'COMPLETED' | 'INCOMPLETE' =
+          target > 0 && current >= target ? 'COMPLETED' : 'INCOMPLETE';
+
+        const startMs = new Date(event.startDate).getTime();
+        const endMs = new Date(event.endDate).getTime();
+        const durationMs = !isNaN(startMs) && !isNaN(endMs) && endMs > startMs
+          ? endMs - startMs
+          : AUTO_CLOSE_AFTER_END_MS;
+
+        const hrs = Math.floor(durationMs / 3600000);
+        const mins = Math.floor((durationMs % 3600000) / 60000);
+        const secs = Math.floor((durationMs % 60000) / 1000);
+        const completionDuration = [hrs, mins, secs]
+          .map((v) => String(v).padStart(2, '0'))
+          .join(':');
+
+        try {
+          await updateDoc(doc(db, 'events', event.id), {
+            status: 'PASSIVE',
+            completionDuration,
+            completionType,
+            autoClosed: true,
+          });
+
+          closedUpdates[event.id] = { completionDuration, completionType };
+          console.log(
+            `⏰ Etkinlik 3 saat geçtiği için otomatik kapatıldı (${completionType === 'COMPLETED' ? 'Denetimi Bitir' : 'Eksik Personel İle Bitir'}): ${event.name}`
+          );
+        } catch (err) {
+          console.error(`Error auto-closing event ${event.id}:`, err);
+          autoClosingIdsRef.current.delete(event.id);
+        }
+      }
+
+      const closedIds = Object.keys(closedUpdates);
+      if (closedIds.length === 0) return;
+
+      setEvents((prev) => {
+        const next = prev.map((e) => {
+          const upd = closedUpdates[e.id];
+          return upd
+            ? {
+                ...e,
+                status: 'PASSIVE' as const,
+                completionDuration: upd.completionDuration,
+                completionType: upd.completionType,
+                autoClosed: true,
+              }
+            : e;
+        });
+        localStorage.setItem('geds_events_cache', JSON.stringify(next));
+        return next;
+      });
+
+      if (activeEventId && closedUpdates[activeEventId]) {
+        setActiveEventId(null);
+        setActiveCompanyName(null);
+      }
+
+      refetchPassiveEvents();
+    };
+
+    checkAndAutoCloseExpiredEvents();
+    const intervalId = window.setInterval(checkAndAutoCloseExpiredEvents, 60000);
+
+    return () => {
+      window.clearInterval(intervalId);
+    };
+  }, [session.isAuthenticated, events, activeEventId, refetchPassiveEvents, queryClient]);
 
   const handleFinishAndCloseAudit = async (duration: string) => {
     setActiveEventId(null);

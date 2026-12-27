@@ -33,6 +33,9 @@ export interface Event {
   endDate: string;
   status: 'ACTIVE' | 'PASSIVE';
   completionDuration?: string; // "HH:MM:SS" format
+  completionType?: 'COMPLETED' | 'INCOMPLETE'; // Tam sayı ile mi yoksa eksik personel ile mi kapatıldı
+  autoClosed?: boolean; // 3 saat içinde kapatılmadığı için otomatik sonlandırıldı mı
+  reactivatedAt?: number; // İade edildiğinde yeni 3 saatlik süre başlatmak için timestamp
   companies?: CompanyTarget[];
   userCounts?: Record<string, number>; // Added for efficient dashboard display without fetching all scans
   companyCounts?: Record<string, number>; // Added for efficient multi-company dashboard display

@@ -210,7 +210,7 @@ interface AuditScreenProps {
   currentUser: User;
   onExit: () => void;
   onFinish: (duration: string) => void;
-  onMarkPassive?: (duration: string) => void;
+  onMarkPassive?: (duration: string, completionType?: 'COMPLETED' | 'INCOMPLETE') => void;
   onScan: (entry: ScanEntry) => void; // This calls Firestore write
   onBulkScan: (entries: ScanEntry[]) => void;
   onDelete: (entry: ScanEntry) => void;
@@ -897,7 +897,7 @@ const AuditScreen: React.FC<AuditScreenProps> = ({
     }
   };
 
-  const handleFinishAudit = async () => {
+  const handleFinishAudit = async (completionType: 'COMPLETED' | 'INCOMPLETE' = 'COMPLETED') => {
     const diff = Date.now() - startTime;
     const hours = Math.floor(diff / 3600000);
     const minutes = Math.floor((diff % 3600000) / 60000);
@@ -911,7 +911,7 @@ const AuditScreen: React.FC<AuditScreenProps> = ({
 
     // Sunucuyu hemen güncelle, kullanıcı sekmeyi kapatsa bile etkinlik passiive'e geçsin
     if (onMarkPassive) {
-      onMarkPassive(formattedDuration);
+      onMarkPassive(formattedDuration, completionType);
     }
 
     // LocalStorage'a kaydet (iOS PWA indirme sırasında sayfayı yenilerse durumu kaybetmemek için)
@@ -1165,7 +1165,7 @@ const AuditScreen: React.FC<AuditScreenProps> = ({
               <button
                 onClick={() => {
                   if (confirm('Hedef sayıya ulaşılmadı. Yine de denetimi bitirmek istiyor musunuz?')) {
-                    handleFinishAudit();
+                    handleFinishAudit('INCOMPLETE');
                   }
                 }}
                 className="bg-orange-600 hover:bg-orange-700 text-white px-3 py-1.5 rounded-lg text-xs font-medium transition"
@@ -1175,7 +1175,7 @@ const AuditScreen: React.FC<AuditScreenProps> = ({
             )}
 
             <button
-              onClick={handleFinishAudit}
+              onClick={() => handleFinishAudit('COMPLETED')}
               disabled={!isTargetReached}
               className={`text-white px-3 py-1.5 rounded-lg text-xs font-medium transition ${isTargetReached
                 ? 'bg-red-600 hover:bg-red-700'
