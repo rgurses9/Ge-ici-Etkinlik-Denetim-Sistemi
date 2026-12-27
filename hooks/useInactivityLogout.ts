@@ -193,20 +193,12 @@ export const useInactivityLogout = ({
       }
 
       if (event.key === AUTO_LOGOUT_NOTICE_KEY && event.newValue) {
-        triggerAutoLogout();
+        triggerExternalLogout();
         return;
       }
 
       if (event.key === SESSION_STORAGE_KEY && event.newValue === null) {
-        try {
-          if (localStorage.getItem(AUTO_LOGOUT_NOTICE_KEY)) {
-            triggerAutoLogout();
-          } else {
-            triggerExternalLogout();
-          }
-        } catch {
-          triggerExternalLogout();
-        }
+        triggerExternalLogout();
       }
     };
 

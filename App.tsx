@@ -51,6 +51,16 @@ const getDocsCacheFirst = async (q: any) => {
 
 const APP_VERSION = '1.0.1'; // Sürümü güncelleyerek tüm kullanıcılarda otomatik önbellek temizliği ve güncelleme tetikleyebilirsiniz
 
+const CONCURRENT_LOGIN_MESSAGE =
+  'Hesabınızla başka bir cihazdan giriş yapıldığı için bu cihazdaki oturumunuz sonlandırıldı.';
+
+const generateSessionId = (): string => {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `${Date.now()}-${Math.random().toString(36).slice(2, 11)}`;
+};
+
 const App: React.FC = () => {
   // --- Global State (önce tanımlanmalı) ---
   const [session, setSession] = useState<SessionState>(() => {
@@ -499,9 +509,13 @@ const App: React.FC = () => {
     }
   }, [scannedEntries]);
 
+  // Başka cihazdan giriş nedeniyle oturum kapatıldıysa presence cleanup'ta lastActive=0 yazmayı engelle
+  const kickedByAnotherDeviceRef = useRef(false);
+
   // --- Presence Tracking ---
   useEffect(() => {
     if (session.isAuthenticated && session.currentUser) {
+      kickedByAnotherDeviceRef.current = false;
       const userRef = doc(db, 'users', session.currentUser.id);
 
       const updatePresence = () => {
@@ -512,7 +526,9 @@ const App: React.FC = () => {
       const intervalId = setInterval(updatePresence, 60000); // Her 1 dakikada bir güncelle
 
       const handleUnload = () => {
-        updateDoc(userRef, { lastActive: 0 }).catch(() => { });
+        if (!kickedByAnotherDeviceRef.current) {
+          updateDoc(userRef, { lastActive: 0 }).catch(() => { });
+        }
       };
 
       window.addEventListener('beforeunload', handleUnload);
@@ -520,10 +536,12 @@ const App: React.FC = () => {
       return () => {
         clearInterval(intervalId);
         window.removeEventListener('beforeunload', handleUnload);
-        updateDoc(userRef, { lastActive: 0 }).catch(() => { });
+        if (!kickedByAnotherDeviceRef.current) {
+          updateDoc(userRef, { lastActive: 0 }).catch(() => { });
+        }
       };
     }
-  }, [session.isAuthenticated, session.currentUser]);
+  }, [session.isAuthenticated, session.currentUser?.id]);
 
   // --- Handlers ---
 
@@ -536,11 +554,23 @@ const App: React.FC = () => {
     }
   }, []);
 
-  const handleLogin = (user: User) => {
-    const newSession = {
+  const handleLogin = async (user: User) => {
+    const sessionId = generateSessionId();
+    const newSession: SessionState = {
       isAuthenticated: true,
       currentUser: user,
+      sessionId,
     };
+
+    try {
+      await updateDoc(doc(db, 'users', user.id), {
+        activeSessionId: sessionId,
+        lastActive: Date.now(),
+      });
+    } catch (e) {
+      console.error('Error updating activeSessionId on login:', e);
+    }
+
     clearLogoutNotice();
     writeLastActivity(Date.now());
     setSession(newSession);
@@ -560,21 +590,83 @@ const App: React.FC = () => {
     localStorage.removeItem(LAST_ACTIVITY_STORAGE_KEY);
   }, []);
 
-  const handleAutoLogout = useCallback(() => {
+  const handleForcedLogout = useCallback((message: string) => {
     handleLogout();
     try {
-      localStorage.setItem(AUTO_LOGOUT_NOTICE_KEY, AUTO_LOGOUT_MESSAGE);
+      localStorage.setItem(AUTO_LOGOUT_NOTICE_KEY, message);
     } catch {
       // silent
     }
-    setLogoutNotice(AUTO_LOGOUT_MESSAGE);
+    setLogoutNotice(message);
   }, [handleLogout]);
+
+  const handleAutoLogout = useCallback(() => {
+    handleForcedLogout(AUTO_LOGOUT_MESSAGE);
+  }, [handleForcedLogout]);
+
+  const handleExternalLogout = useCallback(() => {
+    handleLogout();
+    try {
+      const notice = localStorage.getItem(AUTO_LOGOUT_NOTICE_KEY);
+      if (notice) setLogoutNotice(notice);
+    } catch {
+      // silent
+    }
+  }, [handleLogout]);
+
+  // Tek Cihaz / Eş Zamanlı Oturum Kontrolü:
+  // Aynı hesapla başka bir cihazdan giriş yapıldığında eski oturumu anında kapatır.
+  useEffect(() => {
+    if (!session.isAuthenticated || !session.currentUser) return;
+
+    const userId = session.currentUser.id;
+    const userRef = doc(db, 'users', userId);
+
+    // Eski sürümde açılmış oturumlarda sessionId yoksa oluşturup kaydet
+    if (!session.sessionId) {
+      const migratedSessionId = generateSessionId();
+      const updatedSession: SessionState = {
+        ...session,
+        sessionId: migratedSessionId,
+      };
+      updateDoc(userRef, { activeSessionId: migratedSessionId })
+        .catch((e) => console.error('Error migrating activeSessionId:', e))
+        .finally(() => {
+          setSession(updatedSession);
+          localStorage.setItem('geds_session', JSON.stringify(updatedSession));
+        });
+      return;
+    }
+
+    const currentSessionId = session.sessionId;
+    const unsubscribe = onSnapshot(
+      userRef,
+      (snapshot) => {
+        // Yerel önbellekten gelen eski verilerle yanlış çıkış tetiklenmesini engelle
+        if (snapshot.metadata.fromCache || !snapshot.exists()) return;
+
+        const data = snapshot.data() as User;
+        if (data.activeSessionId && data.activeSessionId !== currentSessionId) {
+          console.warn('⚠️ Başka bir cihazdan giriş tespit edildi. Mevcut oturum sonlandırılıyor.');
+          kickedByAnotherDeviceRef.current = true;
+          handleForcedLogout(CONCURRENT_LOGIN_MESSAGE);
+        }
+      },
+      (error) => {
+        console.error('Active session listener error:', error);
+      }
+    );
+
+    return () => {
+      unsubscribe();
+    };
+  }, [session.isAuthenticated, session.currentUser?.id, session.sessionId, handleForcedLogout]);
 
   // Hareketsizlik nedeniyle otomatik çıkış (çoklu sekme ve arka plan destekli)
   useInactivityLogout({
     isAuthenticated: session.isAuthenticated && !!session.currentUser,
     onAutoLogout: handleAutoLogout,
-    onExternalLogout: handleLogout,
+    onExternalLogout: handleExternalLogout,
     timeoutMs: INACTIVITY_TIMEOUT_MS,
   });
 

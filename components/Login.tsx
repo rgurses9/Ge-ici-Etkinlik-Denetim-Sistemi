@@ -6,7 +6,7 @@ import { Lock, User as UserIcon, Settings, Eye, EyeOff, BookOpen, X, HelpCircle,
 
 interface LoginProps {
   users: User[];
-  onLogin: (user: User) => void;
+  onLogin: (user: User) => void | Promise<void>;
   isDarkMode: boolean;
   onToggleTheme: () => void;
   onRefreshUsers?: () => Promise<void>;
@@ -107,7 +107,7 @@ const Login: React.FC<LoginProps> = ({ users, onLogin, isDarkMode, onToggleTheme
           setError('Bu hesaba yönetici girişi yetkisi verilmemiştir.');
           return;
         }
-        onLogin(user);
+        await onLogin(user);
       } else {
         console.log('❌ Login failed - user not found');
         setError('Kullanıcı adı veya şifre hatalı.');

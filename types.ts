@@ -11,6 +11,7 @@ export interface User {
   roles: UserRole[];
   fullName: string;
   lastActive?: number; // Added for tracking online presence
+  activeSessionId?: string; // Tek cihaz oturum kontrolü için aktif oturum kimliği
 }
 
 export interface AccreditationPersonnel {
@@ -65,4 +66,5 @@ export interface ScanEntry {
 export interface SessionState {
   isAuthenticated: boolean;
   currentUser: User | null;
+  sessionId?: string;
 }
