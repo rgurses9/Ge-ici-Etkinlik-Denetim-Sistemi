@@ -566,9 +566,9 @@ const App: React.FC = () => {
     };
 
     try {
-      await updateDoc(doc(db, 'users', user.id), {
+      await setDoc(doc(db, 'user_sessions', user.id), {
         activeSessionId: sessionId,
-        lastActive: Date.now(),
+        updatedAt: Date.now(),
       });
     } catch (e) {
       console.error('Error updating activeSessionId on login:', e);
@@ -618,12 +618,12 @@ const App: React.FC = () => {
   }, [handleLogout]);
 
   // Tek Cihaz / Eş Zamanlı Oturum Kontrolü:
-  // Aynı hesapla başka bir cihazdan giriş yapıldığında eski oturumu anında kapatır.
+  // Ayrı `user_sessions/{userId}` dokümanını dinler; dakikalık `lastActive` yazmaları gereksiz okuma üretmez.
   useEffect(() => {
     if (!session.isAuthenticated || !session.currentUser) return;
 
     const userId = session.currentUser.id;
-    const userRef = doc(db, 'users', userId);
+    const sessionRef = doc(db, 'user_sessions', userId);
 
     // Eski sürümde açılmış oturumlarda sessionId yoksa oluşturup kaydet
     if (!session.sessionId) {
@@ -632,7 +632,7 @@ const App: React.FC = () => {
         ...session,
         sessionId: migratedSessionId,
       };
-      updateDoc(userRef, { activeSessionId: migratedSessionId })
+      setDoc(sessionRef, { activeSessionId: migratedSessionId, updatedAt: Date.now() })
         .catch((e) => console.error('Error migrating activeSessionId:', e))
         .finally(() => {
           setSession(updatedSession);
@@ -643,12 +643,12 @@ const App: React.FC = () => {
 
     const currentSessionId = session.sessionId;
     const unsubscribe = onSnapshot(
-      userRef,
+      sessionRef,
       (snapshot) => {
         // Yerel önbellekten gelen eski verilerle yanlış çıkış tetiklenmesini engelle
         if (snapshot.metadata.fromCache || !snapshot.exists()) return;
 
-        const data = snapshot.data() as User;
+        const data = snapshot.data() as { activeSessionId?: string };
         if (data.activeSessionId && data.activeSessionId !== currentSessionId) {
           console.warn('⚠️ Başka bir cihazdan giriş tespit edildi. Mevcut oturum sonlandırılıyor.');
           kickedByAnotherDeviceRef.current = true;
@@ -959,29 +959,52 @@ const App: React.FC = () => {
       const closedIds = Object.keys(closedUpdates);
       if (closedIds.length === 0) return;
 
+      const newlyClosedEvents: Event[] = expiredEvents
+        .filter((e) => Boolean(closedUpdates[e.id]))
+        .map((e) => ({
+          ...e,
+          status: 'PASSIVE' as const,
+          completionDuration: closedUpdates[e.id].completionDuration,
+          completionType: closedUpdates[e.id].completionType,
+          autoClosed: true,
+        }));
+
       setEvents((prev) => {
         const next = prev.map((e) => {
           const upd = closedUpdates[e.id];
-          return upd
-            ? {
-                ...e,
-                status: 'PASSIVE' as const,
-                completionDuration: upd.completionDuration,
-                completionType: upd.completionType,
-                autoClosed: true,
-              }
-            : e;
+          if (!upd) return e;
+          return {
+            ...e,
+            status: 'PASSIVE' as const,
+            completionDuration: upd.completionDuration,
+            completionType: upd.completionType,
+            autoClosed: true,
+          };
         });
         localStorage.setItem('geds_events_cache', JSON.stringify(next));
         return next;
       });
 
+      // Sunucudan tüm pasif arşivi yeniden okumak yerine yerel pasif cache'i güncelle (0 ekstra okuma)
+      if (newlyClosedEvents.length > 0) {
+        const existingPassive = queryClient.getQueryData<Event[]>(['events', 'passive']) || [];
+        const closedIdSet = new Set(closedIds);
+        const mergedPassive = [
+          ...existingPassive.filter((e) => !closedIdSet.has(e.id)),
+          ...newlyClosedEvents,
+        ];
+        queryClient.setQueryData(['events', 'passive'], mergedPassive);
+        try {
+          localStorage.setItem('geds_passive_events_cache_all', JSON.stringify(mergedPassive));
+        } catch {
+          // silent
+        }
+      }
+
       if (activeEventId && closedUpdates[activeEventId]) {
         setActiveEventId(null);
         setActiveCompanyName(null);
       }
-
-      refetchPassiveEvents();
     };
 
     checkAndAutoCloseExpiredEvents();
@@ -990,7 +1013,7 @@ const App: React.FC = () => {
     return () => {
       window.clearInterval(intervalId);
     };
-  }, [session.isAuthenticated, events, activeEventId, refetchPassiveEvents, queryClient]);
+  }, [session.isAuthenticated, events, activeEventId, queryClient]);
 
   const handleFinishAndCloseAudit = async (duration: string) => {
     setActiveEventId(null);
