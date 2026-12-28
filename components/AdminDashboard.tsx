@@ -1677,71 +1677,139 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     : <ChevronDown className="text-gray-500" size={20} />
                   }
                 </button>
-                {expandedUserTabs.includes('system-users') && (
-                  <div className="p-4 space-y-4">
-                    {users.map((user) => (
-                      <div key={user.id} className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-5 shadow-sm hover:shadow-md transition flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                        <div className="flex items-center gap-4">
-                          {userSelectMode && (
-                            <input
-                              type="checkbox"
-                              className="w-5 h-5 accent-red-600 cursor-pointer shrink-0 disabled:cursor-not-allowed disabled:opacity-40"
-                              checked={selectedUserIds.includes(user.id)}
-                              disabled={user.id === currentUser.id}
-                              onChange={() => toggleUserSelection(user.id)}
-                              title={user.id === currentUser.id ? 'Kendinizi silemezsiniz' : 'Toplu silme için seç'}
-                            />
-                          )}
-                          <div className="w-10 h-10 rounded-full bg-gray-100 dark:bg-gray-700 flex items-center justify-center text-gray-500 dark:text-gray-400 shrink-0">
-                            <UserIcon size={20} />
-                          </div>
-                          <div>
-                            <h3 className="font-bold text-gray-900 dark:text-white">{user.username}</h3>
-                            {user.fullName !== user.username && <p className="text-sm text-gray-500 dark:text-gray-400">{user.fullName}</p>}
-                          </div>
-                          <div className="ml-auto sm:ml-2 flex flex-wrap gap-1">
-                            {user.roles.includes(UserRole.ADMIN) && (
-                              <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-purple-100 dark:bg-purple-900/30 text-purple-800 dark:text-purple-300">
-                                YÖNETİCİ
-                              </span>
-                            )}
-                            {user.roles.includes(UserRole.PERSONNEL) && (
-                              <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-blue-100 dark:bg-blue-900/30 text-blue-800 dark:text-blue-300">
-                                KULLANICI
-                              </span>
-                            )}
-                          </div>
-                        </div>
+                {expandedUserTabs.includes('system-users') && (() => {
+                  const adminUsers = users.filter((u) => u.roles.includes(UserRole.ADMIN));
+                  const regularUsers = users.filter((u) => !u.roles.includes(UserRole.ADMIN));
 
-                        <div className="flex items-center gap-2 w-full sm:w-auto mt-2 sm:mt-0">
-                          <button
-                            onClick={() => setEditingUser({ ...user })}
-                            className="flex-1 sm:flex-none px-3 py-2 bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 rounded-lg hover:bg-blue-100 dark:hover:bg-blue-900/40 text-sm font-medium flex items-center justify-center gap-2 transition"
-                          >
-                            <UserCog size={16} /> Düzenle
-                          </button>
-                          <button
-                            onClick={() => setShowPasswordReset(user)}
-                            className="flex-1 sm:flex-none px-3 py-2 bg-gray-50 dark:bg-gray-700 text-gray-600 dark:text-gray-300 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-600 text-sm font-medium flex items-center justify-center gap-2 transition"
-                          >
-                            <Key size={16} /> Şifre
-                          </button>
-                          <button
-                            onClick={() => {
-                              if (confirm(`"${user.username}" kullanıcısını silmek istediğinize emin misiniz? Bu işlem geri alınamaz.`)) {
-                                onDeleteUser(user.id);
-                              }
-                            }}
-                            className="flex-1 sm:flex-none px-3 py-2 bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 rounded-lg hover:bg-red-100 dark:hover:bg-red-900/40 text-sm font-medium flex items-center justify-center gap-2 transition"
-                            title="Kullanıcıyı Sil"
-                          >
-                            <Trash2 size={16} /> Sil
-                          </button>
+                  const renderUserCard = (user: User) => (
+                    <div key={user.id} className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-5 shadow-sm hover:shadow-md transition flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                      <div className="flex items-center gap-4">
+                        {userSelectMode && (
+                          <input
+                            type="checkbox"
+                            className="w-5 h-5 accent-red-600 cursor-pointer shrink-0 disabled:cursor-not-allowed disabled:opacity-40"
+                            checked={selectedUserIds.includes(user.id)}
+                            disabled={user.id === currentUser.id}
+                            onChange={() => toggleUserSelection(user.id)}
+                            title={user.id === currentUser.id ? 'Kendinizi silemezsiniz' : 'Toplu silme için seç'}
+                          />
+                        )}
+                        <div className="w-10 h-10 rounded-full bg-gray-100 dark:bg-gray-700 flex items-center justify-center text-gray-500 dark:text-gray-400 shrink-0">
+                          <UserIcon size={20} />
+                        </div>
+                        <div>
+                          <h3 className="font-bold text-gray-900 dark:text-white">{user.username}</h3>
+                          {user.fullName !== user.username && <p className="text-sm text-gray-500 dark:text-gray-400">{user.fullName}</p>}
+                        </div>
+                        <div className="ml-auto sm:ml-2 flex flex-wrap gap-1">
+                          {user.roles.includes(UserRole.ADMIN) && (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-purple-100 dark:bg-purple-900/30 text-purple-800 dark:text-purple-300">
+                              YÖNETİCİ
+                            </span>
+                          )}
+                          {user.roles.includes(UserRole.PERSONNEL) && (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-blue-100 dark:bg-blue-900/30 text-blue-800 dark:text-blue-300">
+                              KULLANICI
+                            </span>
+                          )}
                         </div>
                       </div>
-                    ))}
-                  </div>
-                )}
+
+                      <div className="flex items-center gap-2 w-full sm:w-auto mt-2 sm:mt-0">
+                        <button
+                          onClick={() => setEditingUser({ ...user })}
+                          className="flex-1 sm:flex-none px-3 py-2 bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 rounded-lg hover:bg-blue-100 dark:hover:bg-blue-900/40 text-sm font-medium flex items-center justify-center gap-2 transition"
+                        >
+                          <UserCog size={16} /> Düzenle
+                        </button>
+                        <button
+                          onClick={() => setShowPasswordReset(user)}
+                          className="flex-1 sm:flex-none px-3 py-2 bg-gray-50 dark:bg-gray-700 text-gray-600 dark:text-gray-300 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-600 text-sm font-medium flex items-center justify-center gap-2 transition"
+                        >
+                          <Key size={16} /> Şifre
+                        </button>
+                        <button
+                          onClick={() => {
+                            if (confirm(`"${user.username}" kullanıcısını silmek istediğinize emin misiniz? Bu işlem geri alınamaz.`)) {
+                              onDeleteUser(user.id);
+                            }
+                          }}
+                          className="flex-1 sm:flex-none px-3 py-2 bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 rounded-lg hover:bg-red-100 dark:hover:bg-red-900/40 text-sm font-medium flex items-center justify-center gap-2 transition"
+                          title="Kullanıcıyı Sil"
+                        >
+                          <Trash2 size={16} /> Sil
+                        </button>
+                      </div>
+                    </div>
+                  );
+
+                  const isAdminsCollapsed = expandedUserTabs.includes('collapse-role-admin');
+                  const isUsersCollapsed = expandedUserTabs.includes('collapse-role-user');
+
+                  return (
+                    <div className="p-4 space-y-5">
+                      {/* 1. Grup: Yönetici */}
+                      <div className="rounded-xl border border-purple-200/70 dark:border-purple-900/50 bg-purple-50/30 dark:bg-purple-950/10 overflow-hidden">
+                        <button
+                          type="button"
+                          onClick={() => toggleUserTab('collapse-role-admin')}
+                          className="w-full flex items-center justify-between px-4 py-3 bg-purple-50 dark:bg-purple-900/20 hover:bg-purple-100/70 dark:hover:bg-purple-900/30 transition border-b border-purple-200/60 dark:border-purple-900/40"
+                        >
+                          <div className="flex items-center gap-2.5">
+                            <ShieldCheck className="text-purple-600 dark:text-purple-400" size={18} />
+                            <span className="font-bold text-purple-900 dark:text-purple-200 text-sm">Yönetici</span>
+                            <span className="bg-purple-200/80 dark:bg-purple-900/60 text-purple-800 dark:text-purple-200 text-xs px-2 py-0.5 rounded-full font-bold">
+                              {adminUsers.length}
+                            </span>
+                          </div>
+                          {isAdminsCollapsed
+                            ? <ChevronDown className="text-purple-500" size={18} />
+                            : <ChevronUp className="text-purple-500" size={18} />
+                          }
+                        </button>
+                        {!isAdminsCollapsed && (
+                          <div className="p-3 space-y-3">
+                            {adminUsers.length > 0 ? (
+                              adminUsers.map(renderUserCard)
+                            ) : (
+                              <p className="text-xs text-gray-500 dark:text-gray-400 text-center py-3">Yönetici bulunmuyor.</p>
+                            )}
+                          </div>
+                        )}
+                      </div>
+
+                      {/* 2. Grup: Kullanıcı */}
+                      <div className="rounded-xl border border-blue-200/70 dark:border-blue-900/50 bg-blue-50/30 dark:bg-blue-950/10 overflow-hidden">
+                        <button
+                          type="button"
+                          onClick={() => toggleUserTab('collapse-role-user')}
+                          className="w-full flex items-center justify-between px-4 py-3 bg-blue-50 dark:bg-blue-900/20 hover:bg-blue-100/70 dark:hover:bg-blue-900/30 transition border-b border-blue-200/60 dark:border-blue-900/40"
+                        >
+                          <div className="flex items-center gap-2.5">
+                            <UserIcon className="text-blue-600 dark:text-blue-400" size={18} />
+                            <span className="font-bold text-blue-900 dark:text-blue-200 text-sm">Kullanıcı</span>
+                            <span className="bg-blue-200/80 dark:bg-blue-900/60 text-blue-800 dark:text-blue-200 text-xs px-2 py-0.5 rounded-full font-bold">
+                              {regularUsers.length}
+                            </span>
+                          </div>
+                          {isUsersCollapsed
+                            ? <ChevronDown className="text-blue-500" size={18} />
+                            : <ChevronUp className="text-blue-500" size={18} />
+                          }
+                        </button>
+                        {!isUsersCollapsed && (
+                          <div className="p-3 space-y-3">
+                            {regularUsers.length > 0 ? (
+                              regularUsers.map(renderUserCard)
+                            ) : (
+                              <p className="text-xs text-gray-500 dark:text-gray-400 text-center py-3">Kullanıcı bulunmuyor.</p>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
 
               {/* Personnel Stats List Panel */}
