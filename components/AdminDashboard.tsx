@@ -229,6 +229,9 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
   // Personnel Statistics State
   const [personnelStats, setPersonnelStats] = useState<any[]>([]);
   const [isStatsLoading, setIsStatsLoading] = useState(false);
+  const currentCalendarYear = new Date().getFullYear();
+  const [selectedStatsYear, setSelectedStatsYear] = useState<number>(currentCalendarYear);
+  const [expandedPersonnelSicil, setExpandedPersonnelSicil] = useState<string | null>(null);
 
   useEffect(() => {
     if (activeTab === 'USERS' && personnelStats.length === 0 && !isStatsLoading) {
@@ -261,30 +264,71 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
     }
   }, [activeTab, personnelStats.length, isStatsLoading]);
 
-  const computedPersonnelStats = useMemo(() => {
-    if (personnelStats.length === 0) return [];
+  const { computedPersonnelStats, availableStatsYears } = useMemo(() => {
+    const yearsSet = new Set<number>([currentCalendarYear]);
+    const eventsBySicil: Record<string, Record<number, { id: string; name: string; startDate: string }[]>> = {};
 
-    // calculate counts from all events
-    const counts: Record<string, number> = {};
     events.forEach(event => {
-      if (event.accreditationPersonnel) {
+      if (event.accreditationPersonnel && event.accreditationPersonnel.length > 0) {
+        const parsedDate = new Date(event.startDate || event.endDate);
+        const eventYear = isNaN(parsedDate.getTime()) ? currentCalendarYear : parsedDate.getFullYear();
+        yearsSet.add(eventYear);
+
         event.accreditationPersonnel.forEach(p => {
-          counts[p.sicili] = (counts[p.sicili] || 0) + 1;
+          const sicilKey = String(p.sicili || '').trim();
+          if (!sicilKey) return;
+          if (!eventsBySicil[sicilKey]) eventsBySicil[sicilKey] = {};
+          if (!eventsBySicil[sicilKey][eventYear]) eventsBySicil[sicilKey][eventYear] = [];
+          eventsBySicil[sicilKey][eventYear].push({
+            id: event.id,
+            name: event.name,
+            startDate: event.startDate,
+          });
         });
       }
     });
 
-    // merge with personnel list
-    const statsList = personnelStats.map(p => ({
-      ...p,
-      count: counts[p.sicili] || 0
-    }));
+    const sortedYears = Array.from(yearsSet).sort((a, b) => b - a);
 
-    // sort by count descending
-    statsList.sort((a, b) => b.count - a.count);
+    if (personnelStats.length === 0) {
+      return { computedPersonnelStats: [], availableStatsYears: sortedYears };
+    }
 
-    return statsList;
-  }, [events, personnelStats]);
+    const statsList = personnelStats.map(p => {
+      const sicilKey = String(p.sicili || '').trim();
+      const byYearRaw = eventsBySicil[sicilKey] || {};
+      const byYear: Record<number, { id: string; name: string; startDate: string }[]> = {};
+
+      Object.entries(byYearRaw).forEach(([yrStr, evList]) => {
+        byYear[Number(yrStr)] = [...evList].sort(
+          (a, b) => new Date(b.startDate).getTime() - new Date(a.startDate).getTime()
+        );
+      });
+
+      const currentYearEvents = byYear[selectedStatsYear] || [];
+      const previousYearCounts = Object.entries(byYear)
+        .filter(([yrStr, evList]) => Number(yrStr) < selectedStatsYear && evList.length > 0)
+        .map(([yrStr, evList]) => ({ year: Number(yrStr), count: evList.length }))
+        .sort((a, b) => b.year - a.year);
+
+      const totalAllYears = Object.values(byYear).reduce((sum, list) => sum + list.length, 0);
+
+      return {
+        ...p,
+        count: currentYearEvents.length,
+        previousYearCounts,
+        totalAllYears,
+        eventsByYear: byYear,
+      };
+    });
+
+    statsList.sort((a, b) => {
+      if (b.count !== a.count) return b.count - a.count;
+      return b.totalAllYears - a.totalAllYears;
+    });
+
+    return { computedPersonnelStats: statsList, availableStatsYears: sortedYears };
+  }, [events, personnelStats, selectedStatsYear, currentCalendarYear]);
 
   const handleFetchAllDashboardScans = async () => {
     if (!viewingEvent) return;
@@ -1828,7 +1872,28 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   }
                 </button>
                 {expandedUserTabs.includes('personnel-stats') && (
-                  <div className="p-4 bg-white dark:bg-gray-900/30">
+                  <div className="p-4 bg-white dark:bg-gray-900/30 space-y-3">
+                    {/* Yıl Seçici */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-gray-200 dark:border-gray-700">
+                      <span className="text-xs text-gray-500 dark:text-gray-400">
+                        Seçili yıl: <strong className="text-gray-800 dark:text-gray-200">{selectedStatsYear}</strong> (Yeni yıla girildiğinde sayaç otomatik 0'dan başlar)
+                      </span>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {availableStatsYears.map((yr) => (
+                          <button
+                            key={yr}
+                            type="button"
+                            onClick={() => setSelectedStatsYear(yr)}
+                            className={`px-3 py-1 rounded-lg text-xs font-bold transition border ${selectedStatsYear === yr
+                              ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
+                              : 'bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 border-gray-200 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-700'
+                              }`}
+                          >
+                            {yr}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
 
                     {isStatsLoading ? (
                       <div className="flex flex-col items-center justify-center p-12 bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 shadow-sm gap-3">
@@ -1837,32 +1902,92 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       </div>
                     ) : (
                       <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 overflow-hidden shadow-sm">
-                        <div className="max-h-[500px] overflow-y-auto custom-scrollbar">
-                          <table className="w-full text-left border-collapse">
-                            <thead className="bg-white/80 dark:bg-gray-900/80 backdrop-blur-md flex w-full sticky top-0 z-10 shadow-sm">
-                              <tr className="flex w-full">
-                                <th className="p-4 w-16 shrink-0 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider hidden sm:table-cell">SN.</th>
-                                <th className="p-4 flex-1 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">Personel</th>
-                                <th className="p-4 w-32 shrink-0 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider text-right">Görev Sayısı</th>
-                              </tr>
-                            </thead>
-                            <tbody className="flex flex-col w-full divide-y divide-gray-100 dark:divide-gray-700">
-                              {computedPersonnelStats.map((p, index) => (
-                                <tr key={p.sicili} className="flex w-full hover:bg-gray-50 dark:hover:bg-gray-700/50 transition group items-center">
-                                  <td className="p-4 w-16 shrink-0 text-sm text-gray-500 dark:text-gray-400 font-medium hidden sm:table-cell">{index + 1}</td>
-                                  <td className="p-4 flex-1 overflow-hidden text-ellipsis">
-                                    <div className="font-bold text-gray-900 dark:text-white text-sm truncate">{p.adi}</div>
-                                    <div className="text-xs text-gray-500 mt-0.5 dark:text-gray-400 group-hover:text-gray-600 dark:group-hover:text-gray-300 transition truncate">{p.rutbesi} • {p.sicili}</div>
-                                  </td>
-                                  <td className="p-4 w-32 shrink-0 text-right">
-                                    <span className={`inline-flex items-center justify-center px-3 py-1 rounded-full text-xs font-bold whitespace-nowrap ${p.count > 0 ? "bg-blue-50 border border-blue-200 text-blue-700 dark:bg-blue-900/30 dark:border-blue-800 dark:text-blue-400" : "bg-gray-50 border border-gray-200 text-gray-500 dark:bg-gray-800 dark:border-gray-700 dark:text-gray-400"}`}>
-                                      {p.count} Kez
+                        <div className="max-h-[540px] overflow-y-auto custom-scrollbar divide-y divide-gray-100 dark:divide-gray-700">
+                          {computedPersonnelStats.map((p, index) => {
+                            const isExpanded = expandedPersonnelSicil === p.sicili;
+                            const allYearEntries = Object.entries(p.eventsByYear as Record<number, { id: string; name: string; startDate: string }[]>)
+                              .filter(([, evs]) => evs.length > 0)
+                              .sort((a, b) => Number(b[0]) - Number(a[0]));
+
+                            return (
+                              <div key={p.sicili} className="transition">
+                                <div className="p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-gray-50 dark:hover:bg-gray-700/40 transition">
+                                  <div className="flex items-center gap-3 min-w-0">
+                                    <span className="hidden sm:inline-block w-8 shrink-0 text-xs font-mono text-gray-400 dark:text-gray-500">
+                                      {index + 1}.
                                     </span>
-                                  </td>
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
+                                    <div className="min-w-0">
+                                      <div className="font-bold text-gray-900 dark:text-white text-sm truncate">{p.adi}</div>
+                                      <div className="text-xs text-gray-500 mt-0.5 dark:text-gray-400 truncate">{p.rutbesi} • {p.sicili}</div>
+                                    </div>
+                                  </div>
+
+                                  <div className="flex flex-wrap items-center gap-1.5 sm:justify-end shrink-0">
+                                    <span className={`inline-flex items-center justify-center px-3 py-1 rounded-full text-xs font-bold whitespace-nowrap ${p.count > 0
+                                      ? "bg-blue-50 border border-blue-200 text-blue-700 dark:bg-blue-900/30 dark:border-blue-800 dark:text-blue-400"
+                                      : "bg-gray-50 border border-gray-200 text-gray-500 dark:bg-gray-800 dark:border-gray-700 dark:text-gray-400"
+                                      }`}>
+                                      {selectedStatsYear}: {p.count} Kez
+                                    </span>
+
+                                    {p.previousYearCounts.map((py: { year: number; count: number }) => (
+                                      <span
+                                        key={py.year}
+                                        className="inline-flex items-center justify-center px-2.5 py-1 rounded-full text-xs font-medium whitespace-nowrap bg-amber-50/70 dark:bg-amber-900/20 border border-amber-200/80 dark:border-amber-800/60 text-amber-700 dark:text-amber-300"
+                                        title={`${py.year} yılında ${py.count} etkinlik`}
+                                      >
+                                        {py.year}: {py.count}
+                                      </span>
+                                    ))}
+
+                                    <button
+                                      type="button"
+                                      onClick={() => setExpandedPersonnelSicil(isExpanded ? null : p.sicili)}
+                                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold border border-gray-200 dark:border-gray-600 bg-gray-50 dark:bg-gray-700/70 text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-600 transition"
+                                    >
+                                      {isExpanded ? (
+                                        <>Gizle <ChevronUp size={14} /></>
+                                      ) : (
+                                        <>Detay Getir <ChevronDown size={14} /></>
+                                      )}
+                                    </button>
+                                  </div>
+                                </div>
+
+                                {isExpanded && (
+                                  <div className="px-4 pb-4 pt-2 bg-gray-50/80 dark:bg-gray-900/40 border-t border-gray-100 dark:border-gray-700/70 space-y-3">
+                                    {allYearEntries.length > 0 ? (
+                                      allYearEntries.map(([yr, evs]) => (
+                                        <div key={yr}>
+                                          <div className="text-xs font-bold text-gray-600 dark:text-gray-300 mb-1.5 flex items-center gap-2">
+                                            <Calendar size={12} className="text-blue-500" />
+                                            <span>{yr} Yılı ({evs.length} Etkinlik)</span>
+                                          </div>
+                                          <div className="space-y-1.5">
+                                            {evs.map((ev, evIdx) => (
+                                              <div
+                                                key={`${ev.id}-${evIdx}`}
+                                                className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 px-3 py-2 rounded-lg bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-xs"
+                                              >
+                                                <span className="font-medium text-gray-800 dark:text-gray-200">{ev.name}</span>
+                                                <span className="font-mono text-[11px] text-gray-500 dark:text-gray-400 shrink-0">
+                                                  {formatDateTime(ev.startDate)}
+                                                </span>
+                                              </div>
+                                            ))}
+                                          </div>
+                                        </div>
+                                      ))
+                                    ) : (
+                                      <p className="text-xs text-gray-500 dark:text-gray-400 py-1">
+                                        Bu personel için kayıtlı akreditasyon etkinliği bulunmuyor.
+                                      </p>
+                                    )}
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })}
                         </div>
                       </div>
                     )}
