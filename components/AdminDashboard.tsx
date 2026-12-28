@@ -238,8 +238,8 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
       const fetchStats = async () => {
         setIsStatsLoading(true);
         try {
-          const GOOGLE_SHEETS_CSV_URL = "https://docs.google.com/spreadsheets/d/1J6SFLRCGk2-iBzi7TTjthyNzN4dWHH8A/gviz/tq?tqx=out:csv&gid=1490010137";
-          const response = await fetch(GOOGLE_SHEETS_CSV_URL);
+          const GOOGLE_SHEETS_CSV_URL = `https://docs.google.com/spreadsheets/d/1J6SFLRCGk2-iBzi7TTjthyNzN4dWHH8A/gviz/tq?tqx=out:csv&gid=1490010137&t=${Date.now()}`;
+          const response = await fetch(GOOGLE_SHEETS_CSV_URL, { cache: 'no-store' });
           const text = await response.text();
           const XLSX = await import('xlsx');
           const workbook = XLSX.read(text, { type: 'string', raw: true });

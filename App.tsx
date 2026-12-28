@@ -50,7 +50,7 @@ const getDocsCacheFirst = async (q: any) => {
   return getDocs(q);
 };
 
-const APP_VERSION = '1.0.1'; // Sürümü güncelleyerek tüm kullanıcılarda otomatik önbellek temizliği ve güncelleme tetikleyebilirsiniz
+const APP_VERSION = '1.0.2'; // Sürümü güncelleyerek tüm kullanıcılarda otomatik önbellek temizliği ve güncelleme tetikleyebilirsiniz
 
 // Etkinlik bitiş saatinden itibaren bu süre içinde kapatılmazsa otomatik sonlandırılır (3 saat)
 const AUTO_CLOSE_AFTER_END_MS = 3 * 60 * 60 * 1000;
@@ -73,6 +73,7 @@ const App: React.FC = () => {
     if (storedVersion !== APP_VERSION) {
       console.warn(`Yeni sürüm tespit edildi! (${storedVersion} -> ${APP_VERSION}). Önbellekler temizleniyor...`);
       localStorage.removeItem('geds_events_cache');
+      localStorage.removeItem('geds_passive_events_cache_all');
       localStorage.removeItem('geds_scanned_entries_cache');
       localStorage.removeItem('geds_worker_db_v3_compressed');
       localStorage.removeItem('geds_worker_db_time_v3');
