@@ -13,9 +13,10 @@ interface LoginProps {
   isLoading?: boolean;
   logoutNotice?: string | null;
   onDismissLogoutNotice?: () => void;
+  isOnline?: boolean;
 }
 
-const Login: React.FC<LoginProps> = ({ users, onLogin, isDarkMode, onToggleTheme, onRefreshUsers, isLoading = false, logoutNotice = null, onDismissLogoutNotice }) => {
+const Login: React.FC<LoginProps> = ({ users, onLogin, isDarkMode, onToggleTheme, onRefreshUsers, isLoading = false, logoutNotice = null, onDismissLogoutNotice, isOnline = true }) => {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -328,10 +329,10 @@ const Login: React.FC<LoginProps> = ({ users, onLogin, isDarkMode, onToggleTheme
         </form>
 
         <div className="mt-6 flex flex-col items-center gap-3">
-          <div className="text-xs text-green-600 dark:text-green-400 font-medium flex-col flex items-center justify-center gap-1">
-            <div className="flex items-center gap-1">
-              <div className="w-2 h-2 rounded-full bg-green-500 animate-pulse"></div>
-              Sistem Çevrimiçi
+          <div className={`text-xs font-medium flex-col flex items-center justify-center gap-1 ${isOnline ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`}>
+            <div className="flex items-center gap-1.5">
+              <div className={`w-2 h-2 rounded-full ${isOnline ? 'bg-green-500 animate-pulse' : 'bg-red-500'}`}></div>
+              {isOnline ? 'Sistem Çevrimiçi' : 'Sistem Çevrimdışı (İnternet Bağlantısı Yok)'}
             </div>
           </div>
 

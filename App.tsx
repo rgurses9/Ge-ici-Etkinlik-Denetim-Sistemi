@@ -154,6 +154,22 @@ const App: React.FC = () => {
     return false;
   });
 
+  // Gerçek zamanlı tarayıcı internet bağlantısı takibi (0 Firestore okuma/yazma)
+  const [isOnline, setIsOnline] = useState<boolean>(() => {
+    return typeof navigator !== 'undefined' ? navigator.onLine : true;
+  });
+
+  useEffect(() => {
+    const handleOnline = () => setIsOnline(true);
+    const handleOffline = () => setIsOnline(false);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
+
   // Apply Theme
   useEffect(() => {
     if (isDarkMode) {
@@ -1312,18 +1328,31 @@ const App: React.FC = () => {
 
   // --- Render Logic ---
 
+  const offlineBanner = !isOnline ? (
+    <div
+      role="alert"
+      className="sticky top-0 z-50 w-full bg-red-600 text-white text-xs sm:text-sm font-semibold px-4 py-2 text-center shadow-md"
+    >
+      İnternet bağlantısı yok — Sistem çevrimdışı. Bağlantı sağlandığında veriler otomatik senkronize edilecektir.
+    </div>
+  ) : null;
+
   if (!session.isAuthenticated || !session.currentUser) {
     return (
-      <Login
-        users={users}
-        isLoading={isUsersLoading}
-        onLogin={handleLogin}
-        isDarkMode={isDarkMode}
-        onToggleTheme={toggleTheme}
-        onRefreshUsers={async () => await loadUsersFromFirebase(true)}
-        logoutNotice={logoutNotice}
-        onDismissLogoutNotice={clearLogoutNotice}
-      />
+      <>
+        {offlineBanner}
+        <Login
+          users={users}
+          isLoading={isUsersLoading}
+          onLogin={handleLogin}
+          isDarkMode={isDarkMode}
+          onToggleTheme={toggleTheme}
+          onRefreshUsers={async () => await loadUsersFromFirebase(true)}
+          logoutNotice={logoutNotice}
+          onDismissLogoutNotice={clearLogoutNotice}
+          isOnline={isOnline}
+        />
+      </>
     );
   }
 
@@ -1337,58 +1366,67 @@ const App: React.FC = () => {
 
     if (!activeEvent) {
       return (
-        <div className="flex items-center justify-center min-h-screen bg-gray-900 text-white p-4">
-          Hata: Etkinlik bulunamadı veya silindi.
-        </div>
+        <>
+          {offlineBanner}
+          <div className="flex items-center justify-center min-h-screen bg-gray-900 text-white p-4">
+            Hata: Etkinlik bulunamadı veya silindi.
+          </div>
+        </>
       );
     }
 
     const currentList = scannedEntries[activeEventId] || [];
 
     return (
-      <AuditScreen
-        event={activeEvent}
-        allEvents={events}
-        currentUser={session.currentUser}
-        onExit={handleEndAudit}
-        onFinish={handleFinishAndCloseAudit}
-        onMarkPassive={handleMarkEventPassive}
-        onScan={handleScan}
-        onBulkScan={handleBulkScan}
-        onDelete={handleDeleteScan}
-        scannedList={currentList}
-        allScannedEntries={scannedEntries}
-        onCheckConflict={checkCitizenshipConflict}
-        onDatabaseUpdate={handleDatabaseUpdate}
-        isDarkMode={isDarkMode}
-        activeCompanyName={activeCompanyName}
-      />
+      <>
+        {offlineBanner}
+        <AuditScreen
+          event={activeEvent}
+          allEvents={events}
+          currentUser={session.currentUser}
+          onExit={handleEndAudit}
+          onFinish={handleFinishAndCloseAudit}
+          onMarkPassive={handleMarkEventPassive}
+          onScan={handleScan}
+          onBulkScan={handleBulkScan}
+          onDelete={handleDeleteScan}
+          scannedList={currentList}
+          allScannedEntries={scannedEntries}
+          onCheckConflict={checkCitizenshipConflict}
+          onDatabaseUpdate={handleDatabaseUpdate}
+          isDarkMode={isDarkMode}
+          activeCompanyName={activeCompanyName}
+        />
+      </>
     );
   }
 
   return (
-    <AdminDashboard
-      currentUser={session.currentUser}
-      events={events}
-      users={users}
-      scannedEntries={scannedEntries}
-      onLogout={handleLogout}
-      onStartAudit={handleStartAudit}
-      onAddEvent={handleAddEvent}
-      onDeleteEvent={handleDeleteEvent}
-      onReactivateEvent={handleReactivateEvent}
-      onAddUser={handleAddUser}
-      onUpdateUser={handleUpdateUser}
-      onDeleteUser={handleDeleteUser}
-      onBulkDeleteEvents={handleBulkDeleteEvents}
-      onBulkDeleteUsers={handleBulkDeleteUsers}
-      onUpdateEvent={handleUpdateEvent}
-      onRefreshPassiveData={refreshPassiveData}
-      onSyncEvent={handleSyncEventData}
-      onRefreshEvents={refetchPassiveEvents}
-      isDarkMode={isDarkMode}
-      onToggleTheme={toggleTheme}
-    />
+    <>
+      {offlineBanner}
+      <AdminDashboard
+        currentUser={session.currentUser}
+        events={events}
+        users={users}
+        scannedEntries={scannedEntries}
+        onLogout={handleLogout}
+        onStartAudit={handleStartAudit}
+        onAddEvent={handleAddEvent}
+        onDeleteEvent={handleDeleteEvent}
+        onReactivateEvent={handleReactivateEvent}
+        onAddUser={handleAddUser}
+        onUpdateUser={handleUpdateUser}
+        onDeleteUser={handleDeleteUser}
+        onBulkDeleteEvents={handleBulkDeleteEvents}
+        onBulkDeleteUsers={handleBulkDeleteUsers}
+        onUpdateEvent={handleUpdateEvent}
+        onRefreshPassiveData={refreshPassiveData}
+        onSyncEvent={handleSyncEventData}
+        onRefreshEvents={refetchPassiveEvents}
+        isDarkMode={isDarkMode}
+        onToggleTheme={toggleTheme}
+      />
+    </>
   );
 };
 
