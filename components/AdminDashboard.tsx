@@ -226,17 +226,25 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
   const isAdmin = currentUser.roles.includes(UserRole.ADMIN);
 
-  // Personnel Statistics State
-  const [personnelStats, setPersonnelStats] = useState<any[]>([]);
+  // Personnel Statistics State (localStorage'dan anında yüklenir, arka planda Google Sheets'ten güncellenir)
+  const [personnelStats, setPersonnelStats] = useState<any[]>(() => {
+    try {
+      const cached = localStorage.getItem('geds_personnel_stats_cache');
+      return cached ? JSON.parse(cached) : [];
+    } catch {
+      return [];
+    }
+  });
   const [isStatsLoading, setIsStatsLoading] = useState(false);
+  const [hasSyncedStats, setHasSyncedStats] = useState(false);
   const currentCalendarYear = new Date().getFullYear();
   const [selectedStatsYear, setSelectedStatsYear] = useState<number>(currentCalendarYear);
   const [expandedPersonnelSicil, setExpandedPersonnelSicil] = useState<string | null>(null);
 
   useEffect(() => {
-    if (activeTab === 'USERS' && personnelStats.length === 0 && !isStatsLoading) {
+    if (isAdmin && !hasSyncedStats && !isStatsLoading) {
       const fetchStats = async () => {
-        setIsStatsLoading(true);
+        if (personnelStats.length === 0) setIsStatsLoading(true);
         try {
           const GOOGLE_SHEETS_CSV_URL = `https://docs.google.com/spreadsheets/d/1J6SFLRCGk2-iBzi7TTjthyNzN4dWHH8A/gviz/tq?tqx=out:csv&gid=1490010137&t=${Date.now()}`;
           const response = await fetch(GOOGLE_SHEETS_CSV_URL, { cache: 'no-store' });
@@ -254,6 +262,12 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
           })).filter((p) => p.adi && p.adi.trim() !== "");
 
           setPersonnelStats(mappedData);
+          try {
+            localStorage.setItem('geds_personnel_stats_cache', JSON.stringify(mappedData));
+          } catch {
+            // silent
+          }
+          setHasSyncedStats(true);
         } catch (error) {
           console.error("Error fetching stats:", error);
         } finally {
@@ -262,7 +276,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
       };
       fetchStats();
     }
-  }, [activeTab, personnelStats.length, isStatsLoading]);
+  }, [isAdmin, hasSyncedStats, isStatsLoading, personnelStats.length]);
 
   const { computedPersonnelStats, availableStatsYears } = useMemo(() => {
     const yearsSet = new Set<number>([currentCalendarYear]);
@@ -1865,9 +1879,11 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   <div className="flex items-center gap-3">
                     <Activity className="text-blue-500" size={20} />
                     <span className="font-bold text-gray-800 dark:text-gray-200 text-base">Personel Akreditasyon İstatistikleri</span>
-                    <span className="bg-gray-300 dark:bg-gray-700 text-gray-700 dark:text-gray-300 text-xs px-2.5 py-0.5 rounded-full font-bold shadow-sm">
-                      {isStatsLoading ? '...' : personnelStats.length}
-                    </span>
+                    {personnelStats.length > 0 && (
+                      <span className="bg-gray-300 dark:bg-gray-700 text-gray-700 dark:text-gray-300 text-xs px-2.5 py-0.5 rounded-full font-bold shadow-sm">
+                        {personnelStats.length}
+                      </span>
+                    )}
                   </div>
                   {expandedUserTabs.includes('personnel-stats')
                     ? <ChevronUp className="text-gray-500" size={20} />
