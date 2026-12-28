@@ -27,6 +27,7 @@ import {
   query,
   orderBy,
   writeBatch,
+  getDocFromServer,
   getDocs,
   getDocsFromCache,
   where,
@@ -223,6 +224,7 @@ const App: React.FC = () => {
   // 2. Events Loading — Real-time listener SADECE ACTIVE events için (passiveEvents değişiminde yeniden açılmaz)
   const activeEventsRef = useRef<Event[]>([]);
   const passiveEventsRef = useRef<Event[]>(passiveEvents);
+  const hasFreshActiveEventsRef = useRef(false);
 
   const mergeEvents = useCallback((activeList: Event[], passiveList: Event[]) => {
     const map = new Map<string, Event>();
@@ -267,6 +269,9 @@ const App: React.FC = () => {
     const unsubscribe = onSnapshot(q, (snapshot) => {
       const activeEvents: Event[] = snapshot.docs.map(doc => doc.data() as Event);
       activeEventsRef.current = activeEvents;
+      if (!snapshot.metadata.fromCache) {
+        hasFreshActiveEventsRef.current = true;
+      }
 
       const allEvents = mergeEvents(activeEvents, passiveEventsRef.current);
       setEvents(allEvents);
@@ -278,6 +283,7 @@ const App: React.FC = () => {
 
     return () => {
       console.log('🔌 Events listener kapatıldı.');
+      hasFreshActiveEventsRef.current = false;
       unsubscribe();
     };
   }, [session.isAuthenticated, mergeEvents]);
@@ -889,16 +895,21 @@ const App: React.FC = () => {
     }
   };
 
-  // --- 3 Saat İçinde Kapatılmayan Etkinlikleri Otomatik Sonlandırma ---
+  // --- 3 Saat İçinde Kapatılmayan (Kimlik Okutulmuş) Etkinlikleri Otomatik Sonlandırma ---
   const autoClosingIdsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     if (!session.isAuthenticated) return;
 
     const checkAndAutoCloseExpiredEvents = async () => {
+      // Yerel önbellekten (localStorage) gelen eski verilerle asla otomatik kapatma yapma!
+      if (!hasFreshActiveEventsRef.current) return;
+
       const now = Date.now();
-      const expiredEvents = eventsRef.current.filter((event) => {
+      const expiredEvents = activeEventsRef.current.filter((event) => {
         if (event.status !== 'ACTIVE') return false;
+        // Sadece kimlik okutulmuş ama kapatılması unutulmuş etkinlikleri otomatik kapat
+        if ((Number(event.currentCount) || 0) <= 0) return false;
         if (autoClosingIdsRef.current.has(event.id)) return false;
 
         const endMs = new Date(event.endDate).getTime();
@@ -917,26 +928,40 @@ const App: React.FC = () => {
 
       for (const event of expiredEvents) {
         autoClosingIdsRef.current.add(event.id);
-        const target = event.targetCount || 0;
-        const current = event.currentCount || 0;
-        const completionType: 'COMPLETED' | 'INCOMPLETE' =
-          target > 0 && current >= target ? 'COMPLETED' : 'INCOMPLETE';
-
-        const startMs = new Date(event.startDate).getTime();
-        const endMs = new Date(event.endDate).getTime();
-        const durationMs = !isNaN(startMs) && !isNaN(endMs) && endMs > startMs
-          ? endMs - startMs
-          : AUTO_CLOSE_AFTER_END_MS;
-
-        const hrs = Math.floor(durationMs / 3600000);
-        const mins = Math.floor((durationMs % 3600000) / 60000);
-        const secs = Math.floor((durationMs % 60000) / 1000);
-        const completionDuration = [hrs, mins, secs]
-          .map((v) => String(v).padStart(2, '0'))
-          .join(':');
 
         try {
-          await updateDoc(doc(db, 'events', event.id), {
+          // Sunucudan güncel durumu doğrula — zaten kapatılmış (PASSIVE) etkinliğe kesinlikle dokunma
+          const eventRef = doc(db, 'events', event.id);
+          const freshSnap = await getDocFromServer(eventRef);
+          if (!freshSnap.exists()) continue;
+
+          const freshData = freshSnap.data() as Event;
+          if (freshData.status !== 'ACTIVE') continue;
+
+          const target = Number(freshData.targetCount) || 0;
+          const current = Number(freshData.currentCount) || 0;
+          if (current <= 0) {
+            autoClosingIdsRef.current.delete(event.id);
+            continue;
+          }
+
+          const completionType: 'COMPLETED' | 'INCOMPLETE' =
+            target > 0 && current >= target ? 'COMPLETED' : 'INCOMPLETE';
+
+          const startMs = new Date(freshData.startDate).getTime();
+          const endMs = new Date(freshData.endDate).getTime();
+          const durationMs = !isNaN(startMs) && !isNaN(endMs) && endMs > startMs
+            ? endMs - startMs
+            : AUTO_CLOSE_AFTER_END_MS;
+
+          const hrs = Math.floor(durationMs / 3600000);
+          const mins = Math.floor((durationMs % 3600000) / 60000);
+          const secs = Math.floor((durationMs % 60000) / 1000);
+          const completionDuration = [hrs, mins, secs]
+            .map((v) => String(v).padStart(2, '0'))
+            .join(':');
+
+          await updateDoc(eventRef, {
             status: 'PASSIVE',
             completionDuration,
             completionType,
@@ -945,7 +970,7 @@ const App: React.FC = () => {
 
           closedUpdates[event.id] = { completionDuration, completionType };
           console.log(
-            `⏰ Etkinlik 3 saat geçtiği için otomatik kapatıldı (${completionType === 'COMPLETED' ? 'Denetimi Bitir' : 'Eksik Personel İle Bitir'}): ${event.name}`
+            `⏰ Etkinlik 3 saat geçtiği için otomatik kapatıldı (${completionType === 'COMPLETED' ? 'Denetimi Bitir' : 'Eksik Personel İle Bitir'}): ${freshData.name}`
           );
         } catch (err) {
           console.error(`Error auto-closing event ${event.id}:`, err);

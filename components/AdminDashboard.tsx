@@ -1519,36 +1519,43 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                                     )}
                                                   </h4>
 
-                                                  {isRecent ? (
-                                                    <div className="flex flex-wrap items-center gap-3 mt-2 text-[10px] sm:text-xs text-gray-500 dark:text-gray-400">
-                                                      {event.completionType === 'INCOMPLETE' ? (
-                                                        <span className="text-orange-600 dark:text-orange-400 font-semibold">
-                                                          Eksik Personel İle Bitirildi
-                                                        </span>
-                                                      ) : (
-                                                        <span className="text-gray-500 dark:text-gray-400">Tamamlandı</span>
-                                                      )}
-                                                      {event.autoClosed && (
-                                                        <span className="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800 text-[10px] font-semibold">
-                                                          Otomatik Kapatıldı
-                                                        </span>
-                                                      )}
-                                                      <span className="text-gray-300 dark:text-gray-600">•</span>
-                                                      <span className="font-mono text-gray-700 dark:text-gray-300">
-                                                        {(scannedEntries[event.id]?.length || event.currentCount)} / {event.targetCount}
-                                                      </span>
+                                                  {isRecent ? (() => {
+                                                    const actualCount = scannedEntries[event.id]?.length || event.currentCount || 0;
+                                                    const isTargetMet = (event.targetCount || 0) > 0 && actualCount >= event.targetCount;
+                                                    const showIncomplete = event.completionType === 'INCOMPLETE' && !isTargetMet;
+                                                    const showAutoClosed = Boolean(event.autoClosed) && !(event.completionType === 'INCOMPLETE' && isTargetMet);
 
-                                                      {event.completionDuration && (
-                                                        <>
-                                                          <span className="text-gray-300 dark:text-gray-600">•</span>
-                                                          <div className="flex items-center gap-1 bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded border border-gray-200 dark:border-gray-700">
-                                                            <Clock size={10} />
-                                                            <span className="font-mono">{event.completionDuration}</span>
-                                                          </div>
-                                                        </>
-                                                      )}
-                                                    </div>
-                                                  ) : (
+                                                    return (
+                                                      <div className="flex flex-wrap items-center gap-3 mt-2 text-[10px] sm:text-xs text-gray-500 dark:text-gray-400">
+                                                        {showIncomplete ? (
+                                                          <span className="text-orange-600 dark:text-orange-400 font-semibold">
+                                                            Eksik Personel İle Bitirildi
+                                                          </span>
+                                                        ) : (
+                                                          <span className="text-gray-500 dark:text-gray-400">Tamamlandı</span>
+                                                        )}
+                                                        {showAutoClosed && (
+                                                          <span className="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800 text-[10px] font-semibold">
+                                                            Otomatik Kapatıldı
+                                                          </span>
+                                                        )}
+                                                        <span className="text-gray-300 dark:text-gray-600">•</span>
+                                                        <span className="font-mono text-gray-700 dark:text-gray-300">
+                                                          {actualCount} / {event.targetCount}
+                                                        </span>
+
+                                                        {event.completionDuration && (
+                                                          <>
+                                                            <span className="text-gray-300 dark:text-gray-600">•</span>
+                                                            <div className="flex items-center gap-1 bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded border border-gray-200 dark:border-gray-700">
+                                                              <Clock size={10} />
+                                                              <span className="font-mono">{event.completionDuration}</span>
+                                                            </div>
+                                                          </>
+                                                        )}
+                                                      </div>
+                                                    );
+                                                  })() : (
                                                     <div className="mt-1 text-[10px] text-gray-400">
                                                       Veriler arşivlenmiş (Görmek için Yenile)
                                                     </div>
