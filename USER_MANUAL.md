@@ -1,28 +1,30 @@
 # Geçici Etkinlik Denetim Sistemi - Kullanım Kılavuzu
 
-Bu belge, Geçici Etkinlik Denetim Sistemi'nin (GEDS) kullanımı, özellikleri ve rol tabanlı yetkilerini detaylandırmak amacıyla hazırlanmıştır.
+Bu belge, Geçici Etkinlik Denetim Sistemi'nin (GEDS) güncel kullanımı, güvenlik kuralları, özellikleri ve rol tabanlı yetkilerini detaylandırmak amacıyla hazırlanmıştır.
 
 ---
 
 ## 1. Amaç ve Kapsam
 
 **Amaç:**
-Bu dokümanın amacı; Geçici Etkinlik Denetim Sistemi'nin (GEDS) etkin kullanımı, yönetimi ve sürdürülebilirliği konusunda kullanıcıları bilgilendirmektir. Sistem; etkinliklerde görev alacak personelin kimlik doğrulaması, geçerlilik süresi kontrolü, belirlenen kotalara uyulması ve aynı kişinin çakışan saatlerdeki farklı etkinliklerde mükerrer görev almasının engellenmesi amacıyla geliştirilmiştir.
+Bu dokümanın amacı; Geçici Etkinlik Denetim Sistemi'nin (GEDS) etkin kullanımı, yönetimi ve sürdürülebilirliği konusunda kullanıcıları bilgilendirmektir. Sistem; etkinliklerde görev alacak personelin kimlik doğrulaması, geçerlilik süresi kontrolü, firma/etkinlik kotalarına uyulması ve aynı kişinin çakışan saatlerdeki farklı etkinliklerde mükerrer görev almasının engellenmesi amacıyla geliştirilmiştir.
 
 **Kapsam:**
-Bu kullanım kılavuzu; sisteme güvenli giriş prosedürlerini, kullanıcı ve yetki yönetimini, etkinlik oluşturma ve sonlandırma süreçlerini, TC Kimlik Numarası ile anlık denetim işlemlerini, veritabanı sorgulama kurallarını, Excel raporlama fonksiyonlarını ve cihazlar arası canlı veri senkronizasyonu özelliklerini kapsar.
+Bu kullanım kılavuzu; güvenli giriş ve oturum yönetimi, kullanıcı ve yetki yönetimi, etkinlik ve akreditasyon yönetimi, toplu silme işlemleri, TC Kimlik Numarası ile anlık denetim, otomatik etkinlik sonlandırma, çevrimdışı durum uyarıları, Excel raporlama ve cihazlar arası canlı veri senkronizasyonu özelliklerini kapsar.
 
 ---
 
-## 2. Giriş İşlemleri
+## 2. Giriş İşlemleri ve Oturum Güvenliği
 
-Sisteme iki farklı yetki seviyesi ile giriş yapılabilir.
-
-### Giriş Ekranı
+Sisteme iki farklı yetki seviyesi ile giriş yapılabilir:
 - **Kullanıcı Girişi:** Saha personeli için tasarlanmıştır.
 - **Yönetici Girişi:** Tam yetkili sistem yöneticileri için tasarlanmıştır.
 
-> **Not:** Giriş yaparken üst kısımdaki sekmelerden uygun rolü ("Kullanıcı Girişi" veya "Yönetici Girişi") seçtiğinizden emin olun. Yetkiniz olmayan bir alandan giriş yapmaya çalışırsanız sistem hata verecektir.
+> **Not:** Giriş yaparken üst kısımdaki sekmelerden uygun rolü ("Kullanıcı Girişi" veya "Yönetici Girişi") seçtiğinizden emin olun.
+
+### Güvenlik Kuralları
+- **30 Dakika Hareketsizlikte Otomatik Çıkış:** Kullanıcı 30 dakika boyunca hiçbir işlem (fare, tıklama, klavye, kaydırma veya dokunma) yapmazsa — sekme arka planda veya cihaz uykuda olsa bile — oturum otomatik olarak sonlandırılır ve giriş ekranında bilgilendirme mesajı gösterilir.
+- **Tek Cihaz Oturum Kontrolü:** Aynı kullanıcı hesabıyla başka bir cihazdan veya tarayıcıdan giriş yapıldığında, önceki cihazdaki açık oturum anında kapatılır ve giriş ekranında bilgilendirme gösterilir. (Aynı tarayıcıda birden fazla sekme açmak oturumu kapatmaz.)
 
 ---
 
@@ -31,70 +33,52 @@ Sisteme iki farklı yetki seviyesi ile giriş yapılabilir.
 Yönetici, sistemin tüm fonksiyonlarına erişim hakkına sahiptir.
 
 ### 3.1. Ana Panel (Dashboard)
-Giriş yapıldığında karşılaşılan ana ekrandır.
-- **Aktif Denetimler:** Şu anda devam eden veya başlamaya hazır etkinlikleri listeler.
-- **Devam Eden Denetimler:** İçerisine kayıt yapılmaya başlanmış ancak henüz bitirilmemiş etkinliklerin hızlı erişim kartlarıdır.
-- **Pasif Etkinlikler:** Hedef sayısına ulaşılmış veya manuel olarak bitirilmiş, arşive kaldırılmış etkinliklerdir.
-- **Canlı Trafik:** Sağ üst köşedeki bu ibare, farklı bilgisayarlarda yapılan işlemlerin anlık olarak senkronize edildiğini gösterir.
+- **Aktif Denetimler:** Henüz veri girişi başlamamış aktif etkinlikleri listeler.
+- **Devam Eden Denetimler:** Kayıt yapılmaya başlanmış ancak henüz bitirilmemiş etkinlikleri, firma bazlı hedefleri ve personel okutma dağılımlarını gösterir.
+- **Pasif Etkinlikler:** Tamamlanmış, eksik personelle bitirilmiş veya 3 saat sonunda otomatik kapatılmış arşiv etkinlikleridir (yıl ve ay klasörleri halinde gruplanır).
 
-### 3.2. Etkinlik Yönetimi
-- **Etkinlik Ekle:** "Etkinlikler" sekmesinde bulunan **"+ Etkinlik Ekle"** butonuna tıklayarak yeni bir etkinlik oluşturabilirsiniz.
-  - *İsim, Hedef Kişi Sayısı, Başlangıç ve Bitiş Tarihleri* girilmelidir.
-- **Etkinlik Silme:** Aktif etkinlik kartının sağındaki **Çöp Kutusu** ikonuna basarak etkinliği silebilirsiniz.
-- **Etkinliği Bitirme/Pasife Alma:** Bir denetim ekranında "Denetimi Bitir" butonuna basıldığında etkinlik otomatik olarak **Pasif Etkinlikler** bölümüne düşer.
-- **Etkinliği Tekrar Aktif Etme:** Pasif etkinlikler listesinde bulunan **Yenile (Mavi Ok)** ikonuna basarak kapalı bir etkinliği tekrar aktif hale getirebilir ve denetime açabilirsiniz.
+### 3.2. Etkinlik ve Akreditasyon Yönetimi
+- **Etkinlik Ekle:** **"+ Ekle"** butonuyla tekli etkinlik veya **"Excel Yükle"** butonuyla toplu etkinlik ekleyebilirsiniz (çoklu firma desteği mevcuttur).
+- **Toplu Silme:** Üst menüdeki kırmızı **"Toplu Sil"** butonuyla aktif, devam eden veya açık ay klasörlerindeki pasif etkinlikleri işaretleyip onaylayarak tek seferde anında silebilirsiniz.
+- **Akreditasyon:** Her etkinlik kartındaki kalkan ikonuyla akreditasyon hedefi ve personel listesi tanımlayabilirsiniz.
+- **Sayacı Eşitle:** Gerekli durumlarda pasif etkinlik kartındaki turuncu yenileme ikonuyla veritabanındaki kayıtları yeniden saydırabilirsiniz.
+- **Etkinliği İade Etme:** Pasif etkinlikteki geri alma (**İade Et**) ikonuyla kapalı bir etkinliği tekrar aktif hale getirebilirsiniz. İade edilen etkinliklere yeni bir 3 saatlik çalışma penceresi tanınır.
 
 ### 3.3. Kullanıcı Yönetimi
-Üst menüdeki **"Kullanıcılar"** sekmesinden erişilir (Sadece Yönetici görebilir).
-- **Kullanıcı Ekle:** "+ Kullanıcı Ekle" butonu ile yeni personel veya yönetici tanımlayabilirsiniz.
-- **Yetki Düzenleme:** "Düzenle" butonu ile bir kullanıcının rolünü (Yönetici/Kullanıcı) değiştirebilirsiniz. Bir kullanıcıya her iki yetkiyi de verebilirsiniz.
-- **Şifre Sıfırlama:** Kullanıcıların unuttuğu şifreleri buradan güncelleyebilirsiniz.
+Üst menüdeki **"Kullanıcı"** sekmesinden erişilir:
+- **Kullanıcı Ekle / Düzenle / Şifre:** Yeni personel tanımlayabilir, rol (Yönetici/Kullanıcı) düzenleyebilir ve şifre sıfırlayabilirsiniz.
+- **Toplu Kullanıcı Silme:** Kırmızı **"Toplu Sil"** butonuyla birden fazla kullanıcıyı seçip tek seferde silebilirsiniz (giriş yaptığınız kendi hesabınız güvenlik gereği seçilemez).
+- **Personel Akreditasyon İstatistikleri:** Kullanıcı sekmesi altından personel bazlı akreditasyon özetlerini inceleyebilirsiniz.
 
 ### 3.4. Denetim Ekranı (Yönetici Özellikleri)
-Yönetici, denetim ekranında Kullanıcılardan farklı olarak şu ek özelliğe sahiptir:
-- **Excel Yükle:** TC Kimlik Numarası girilen alanın yanındaki yeşil buton ile toplu liste yükleyebilir. Yüklenen Excel listesindeki TC'ler kurallara (çakışma, mükerrer kayıt vb.) göre kontrol edilip içeri aktarılır.
+- **Excel Yükle:** Denetim ekranındaki yeşil buton ile toplu TC listesi yüklenebilir; çakışma ve mükerrer kontrolleri otomatik uygulanır.
 
 ---
 
 ## 4. Kullanıcı (Personel) Kılavuzu
 
-Kullanıcılar, sadece kendilerine atanan denetim görevini yerine getirmekle yükümlüdür.
-
 ### 4.1. Kısıtlamalar
-- Yeni etkinlik oluşturamaz veya silemezler.
-- Kullanıcı ekleyemez veya düzenleyemezler.
-- Toplu Excel yüklemesi yapamazlar.
-- Pasif etkinlikleri tekrar açamazlar.
+- Yeni etkinlik veya kullanıcı oluşturamaz, düzenleyemez ve silemezler.
+- Toplu Excel yüklemesi yapamaz ve pasif etkinlikleri tekrar açamazlar.
 
-### 4.2. Denetim Başlatma
-1. Ana ekranda **"Denetim Başlat"** bölümüne gelin.
-2. Açılır menüden görevli olduğunuz etkinliği seçin.
-3. **"Denetimi Başlat"** butonuna tıklayın.
-
-### 4.3. Kimlik Kontrol ve Kayıt (TC Okutma)
-Denetim ekranında TC Kimlik Numarası girilir veya okutulur.
+### 4.2. Denetim Başlatma ve TC Okutma
+1. Ana ekrandan görevli olduğunuz etkinliği (çoklu firmalıysa ilgili firmayı) seçip denetime başlayın.
+2. TC Kimlik Numarasını girin veya okutun.
 
 **Sistem şu kontrolleri yapar:**
-1. **Veritabanı Kontrolü:**
-   - **Yeşil Uyarı:** Kişi veritabanında kayıtlıdır ve geçerlilik tarihi uygundur.
-   - **Kırmızı Uyarı (Veritabanında Bulunamadı):** Kişi veritabanında yoktur. Sistem yine de kaydeder ancak *"Kimlik kartının geçerlilik süresini kontrol et"* uyarısı verir.
-2. **Çakışma Kontrolü:**
-   - Eğer kişi o anda **başka bir aktif etkinlikte** kayıtlıysa sistem kaydı reddeder ve *"Bu TC ... etkinliğinde okutuldu"* uyarısı verir.
-   - Eğer kişinin kayıtlı olduğu başka bir etkinlik ile şu anki etkinlik saatleri çakışıyorsa sistem kaydı reddeder.
-3. **Hedef Kotası:**
-   - Etkinlik için belirlenen hedef sayıya ulaşıldığında (Örn: 50/50), sistem yeni kayıt almayı durdurur.
+1. **Veritabanı Kontrolü:** Yeşil uyarı kişinin veritabanında kayıtlı ve geçerli olduğunu, kırmızı uyarı ise bulunamadığını veya kimlik geçerlilik süresinin dolduğunu bildirir.
+2. **Çakışma Kontrolü:** Kişi aynı saat aralığındaki başka bir etkinlikte kayıtlıysa kayıt reddedilir ve hangi etkinlikte / kim tarafından kaydedildiği gösterilir.
+3. **Hedef Kotası:** Belirlenen hedef sayıya ulaşıldığında yeni kayıt alımı durdurulur.
+4. **Hatalı Kayıt Silme:** Satır sonundaki çöp kutusu ikonuna basıldığında yanlışlıkla silmeyi önlemek için onay penceresi açılır; onaylanan kayıt anında kotadan düşülür.
 
-### 4.4. Denetimi Bitirme
-- Hedef sayıya ulaşıldığında "Denetimi Bitir" butonu aktif olur.
-- Bu butona basıldığında:
-  1. O ana kadar okutulan liste otomatik olarak **Excel** formatında indirilir.
-  2. Ekrana denetimin ne kadar sürdüğünü gösteren bir özet gelir.
-  3. Ana ekrana dönüldüğünde etkinlik **Pasif** duruma geçer.
+### 4.3. Denetimi Bitirme ve 3 Saat Otomatik Kapanma
+- **Denetimi Bitir:** Hedef sayıya ulaşıldığında aktif olur; basıldığında liste Excel olarak indirilir ve etkinlik **Tamamlandı** olarak pasife alınır.
+- **Eksik Personel İle Bitir:** Hedef sayıya ulaşılmadan denetimi kapatmak gerektiğinde onay alınarak Excel indirilir ve etkinlik **Eksik Personel İle Bitirildi** olarak pasife alınır.
+- **3 Saat Sonunda Otomatik Sonlandırma:** Bir etkinlik bitiş saatinden itibaren **3 saat içinde** manuel kapatılmazsa sistem tarafından otomatik olarak **Pasif Etkinlikler** bölümüne taşınır (hedef dolduysa *Tamamlandı*, eksikse *Eksik Personel İle Bitirildi* ve *Otomatik Kapatıldı* etiketiyle).
 
 ---
 
-## 5. İpuçları ve Uyarılar
+## 5. Bağlantı Durumu ve İpuçları
 
-- **İnternet Bağlantısı:** Sistem Google E-Tablolar üzerinden veritabanını çeker. İnternet kesilirse sistem yerel (mock) verilerle çalışmaya devam eder ancak veritabanı güncelliği garanti edilemez.
-- **Gerçek Zamanlı Çalışma:** Bir bilgisayarda yapılan TC okutma işlemi, aynı sisteme bağlı diğer tüm bilgisayarlarda anlık olarak güncellenir. Sayfayı yenilemenize gerek yoktur.
-- **Hatalı Kayıt Silme:** Okutulan kişiler listesinde, her satırın en sağındaki **Çöp Kutusu** ikonuna basarak hatalı girişleri silebilirsiniz. Silinen kayıt kotadan düşülür.
+- **Çevrimdışı Bağlantı Uyarısı:** İnternet bağlantınız koptuğunda giriş ekranında kırmızı **"Sistem Çevrimdışı (İnternet Bağlantısı Yok)"** durumu ve tüm ekranların üstünde kırmızı uyarı şeridi görünür. Bağlantı geri geldiğinde veriler otomatik senkronize edilir.
+- **Gerçek Zamanlı Çalışma:** Bir cihazda yapılan TC okutma işlemi, aynı etkinlikteki diğer cihazlarda anlık olarak güncellenir.

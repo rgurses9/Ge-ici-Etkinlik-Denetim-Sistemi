@@ -429,40 +429,50 @@ const Login: React.FC<LoginProps> = ({ users, onLogin, isDarkMode, onToggleTheme
             {/* Modal Content */}
             <div className="flex-1 overflow-y-auto p-8 prose prose-blue dark:prose-invert max-w-none text-gray-600 dark:text-gray-300">
 
-              <section className="mb-10">
+              <section className="mb-8">
                 <h3 className="text-lg font-bold text-gray-900 dark:text-white mb-4 flex items-center gap-2">
                   <span className="w-6 h-6 rounded-full bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 flex items-center justify-center text-xs">1</span>
                   Amaç ve Kapsam
                 </h3>
                 <div className="text-sm text-gray-600 dark:text-gray-300 space-y-3">
                   <p>
-                    <strong>Amaç:</strong> Bu sistemin amacı, geçici etkinliklerde görev alacak personelin kimlik doğrulamalarını yapmak, belirlenen kotaları takip etmek ve aynı personelin çakışan saatlerde farklı etkinliklerde görev almasını (mükerrer kayıt) engellemektir.
+                    <strong>Amaç:</strong> Geçici etkinliklerde görev alacak personelin kimlik doğrulamalarını yapmak, firma/etkinlik bazlı kotaları takip etmek ve aynı personelin çakışan saatlerde farklı etkinliklerde görev almasını (mükerrer kayıt) engellemektir.
                   </p>
                   <p>
-                    <strong>Kapsam:</strong> Bu kılavuz; sisteme giriş, etkinlik yönetimi, kimlik sorgulama ekranları, veritabanı entegrasyonu ve raporlama süreçlerinin tamamını kapsar.
+                    <strong>Kapsam:</strong> Bu kılavuz; güvenli giriş ve oturum yönetimi, etkinlik ve akreditasyon yönetimi, toplu işlemler, kimlik sorgulama ekranları, otomatik sonlandırma, çevrimdışı durum bildirimleri ve Excel raporlama süreçlerinin tamamını kapsar.
                   </p>
                 </div>
               </section>
 
-              <section className="mb-10">
+              <section className="mb-8">
                 <h3 className="text-lg font-bold text-gray-900 dark:text-white mb-4 flex items-center gap-2">
                   <span className="w-6 h-6 rounded-full bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 flex items-center justify-center text-xs">2</span>
-                  Giriş İşlemleri
+                  Giriş İşlemleri ve Oturum Güvenliği
                 </h3>
                 <p className="mb-4 text-sm">Sisteme yetki seviyenize göre iki farklı giriş yöntemiyle erişebilirsiniz:</p>
                 <div className="grid md:grid-cols-2 gap-4 mb-4">
                   <div className="border border-blue-100 dark:border-blue-900 bg-blue-50/50 dark:bg-blue-900/10 p-4 rounded-xl">
                     <h4 className="font-bold text-primary-700 dark:text-primary-400 mb-2 text-sm">Kullanıcı Girişi</h4>
-                    <p className="text-xs text-gray-600 dark:text-gray-400">Saha personeli için tasarlanmıştır. Sadece denetim başlatabilir ve kimlik okutabilir.</p>
+                    <p className="text-xs text-gray-600 dark:text-gray-400">Saha personeli içindir. Denetim başlatabilir, kimlik okutabilir, eksik veya tam personelle denetimi sonlandırabilir.</p>
                   </div>
                   <div className="border border-purple-100 dark:border-purple-900 bg-purple-50/50 dark:bg-purple-900/10 p-4 rounded-xl">
                     <h4 className="font-bold text-secondary-700 dark:text-secondary-400 mb-2 text-sm">Yönetici Girişi</h4>
-                    <p className="text-xs text-gray-600 dark:text-gray-400">Sistem yöneticileri içindir. Etkinlik oluşturma, kullanıcı yönetimi ve raporlama yetkisi vardır.</p>
+                    <p className="text-xs text-gray-600 dark:text-gray-400">Tam yetkili yöneticiler içindir. Etkinlik, akreditasyon, kullanıcı yönetimi, toplu silme ve Excel yükleme yetkisi vardır.</p>
+                  </div>
+                </div>
+                <div className="grid md:grid-cols-2 gap-4">
+                  <div className="border border-amber-200 dark:border-amber-900/60 bg-amber-50/60 dark:bg-amber-900/10 p-4 rounded-xl">
+                    <h4 className="font-bold text-amber-800 dark:text-amber-300 mb-1 text-sm">30 Dakika Hareketsizlikte Otomatik Çıkış</h4>
+                    <p className="text-xs text-gray-600 dark:text-gray-400">30 dakika boyunca işlem yapılmazsa (sekme arka planda veya cihaz uykuda olsa bile) güvenliğiniz için oturum otomatik sonlandırılır.</p>
+                  </div>
+                  <div className="border border-red-200 dark:border-red-900/60 bg-red-50/60 dark:bg-red-900/10 p-4 rounded-xl">
+                    <h4 className="font-bold text-red-700 dark:text-red-400 mb-1 text-sm">Tek Cihaz Oturum Kontrolü</h4>
+                    <p className="text-xs text-gray-600 dark:text-gray-400">Aynı hesapla başka bir cihazdan giriş yapıldığında, önceki cihazdaki açık oturum anında kapatılır ve bilgilendirme gösterilir.</p>
                   </div>
                 </div>
               </section>
 
-              <div className="grid md:grid-cols-2 gap-8 mb-10">
+              <div className="grid md:grid-cols-2 gap-8 mb-8">
                 <section>
                   <h3 className="text-lg font-bold text-gray-900 dark:text-white mb-4 flex items-center gap-2">
                     <span className="w-6 h-6 rounded-full bg-purple-100 dark:bg-purple-900/30 text-purple-600 dark:text-purple-400 flex items-center justify-center text-xs">3</span>
@@ -470,20 +480,24 @@ const Login: React.FC<LoginProps> = ({ users, onLogin, isDarkMode, onToggleTheme
                   </h3>
                   <ul className="space-y-3 text-sm list-none pl-0">
                     <li className="flex gap-2">
-                      <div className="mt-1 min-w-[5px] h-[5px] rounded-full bg-purple-400"></div>
-                      <span><strong>Ana Panel:</strong> Aktif, Devam Eden ve Pasif etkinliklerinizi buradan takip edebilirsiniz.</span>
+                      <div className="mt-1.5 min-w-[5px] h-[5px] rounded-full bg-purple-400"></div>
+                      <span><strong>Ana Panel:</strong> Aktif, Devam Eden ve Pasif etkinlikleri, firma bazlı hedefleri ve personel okutma dağılımlarını takip edebilirsiniz.</span>
                     </li>
                     <li className="flex gap-2">
-                      <div className="mt-1 min-w-[5px] h-[5px] rounded-full bg-purple-400"></div>
-                      <span><strong>Etkinlik Yönetimi:</strong> Yeni etkinlik ekleyebilir, silebilir veya pasif etkinlikleri tekrar aktif hale getirebilirsiniz.</span>
+                      <div className="mt-1.5 min-w-[5px] h-[5px] rounded-full bg-purple-400"></div>
+                      <span><strong>Etkinlik &amp; Akreditasyon:</strong> Tekli veya Excel ile toplu etkinlik ekleyebilir, akreditasyon personeli tanımlayabilir, pasif etkinlikleri <em>İade Et</em> ile tekrar açabilirsiniz.</span>
                     </li>
                     <li className="flex gap-2">
-                      <div className="mt-1 min-w-[5px] h-[5px] rounded-full bg-purple-400"></div>
-                      <span><strong>Excel Yükle:</strong> Denetim ekranında toplu TC listesi yükleyerek hızlı kayıt yapabilirsiniz.</span>
+                      <div className="mt-1.5 min-w-[5px] h-[5px] rounded-full bg-purple-400"></div>
+                      <span><strong>Toplu Silme:</strong> Etkinlik ve Kullanıcı sekmelerindeki kırmızı <strong>Toplu Sil</strong> butonuyla birden fazla kaydı seçip onaylayarak tek seferde anında silebilirsiniz (kendi hesabınız korunur).</span>
                     </li>
                     <li className="flex gap-2">
-                      <div className="mt-1 min-w-[5px] h-[5px] rounded-full bg-purple-400"></div>
-                      <span><strong>Kullanıcılar:</strong> "Kullanıcılar" sekmesinden yeni personel ekleyebilir, yetki değiştirebilir veya şifre sıfırlayabilirsiniz.</span>
+                      <div className="mt-1.5 min-w-[5px] h-[5px] rounded-full bg-purple-400"></div>
+                      <span><strong>Excel Yükle &amp; Sayacı Eşitle:</strong> Denetim ekranında toplu TC listesi yükleyebilir; gerekirse pasif etkinlikteki <em>Sayacı Eşitle</em> ikonuyla sayaçları yeniden hesaplayabilirsiniz.</span>
+                    </li>
+                    <li className="flex gap-2">
+                      <div className="mt-1.5 min-w-[5px] h-[5px] rounded-full bg-purple-400"></div>
+                      <span><strong>Kullanıcılar:</strong> Yeni personel ekleyebilir, yetki (Yönetici/Kullanıcı) düzenleyebilir, şifre sıfırlayabilir ve personel akreditasyon istatistiklerini görebilirsiniz.</span>
                     </li>
                   </ul>
                 </section>
@@ -495,16 +509,20 @@ const Login: React.FC<LoginProps> = ({ users, onLogin, isDarkMode, onToggleTheme
                   </h3>
                   <ul className="space-y-3 text-sm list-none pl-0">
                     <li className="flex gap-2">
-                      <div className="mt-1 min-w-[5px] h-[5px] rounded-full bg-blue-400"></div>
-                      <span><strong>Denetim Başlat:</strong> Atandığınız etkinliği seçerek "Denetimi Başlat" butonuna basın.</span>
+                      <div className="mt-1.5 min-w-[5px] h-[5px] rounded-full bg-blue-400"></div>
+                      <span><strong>Denetim Başlat:</strong> Görevli olduğunuz etkinliği (çoklu firmalıysa ilgili firmayı) seçerek denetim ekranını açın.</span>
                     </li>
                     <li className="flex gap-2">
-                      <div className="mt-1 min-w-[5px] h-[5px] rounded-full bg-blue-400"></div>
-                      <span><strong>TC Okutma:</strong> Kimlik numarasını girin. Sistem otomatik olarak veritabanı, çakışma ve kota kontrolü yapar.</span>
+                      <div className="mt-1.5 min-w-[5px] h-[5px] rounded-full bg-blue-400"></div>
+                      <span><strong>TC Okutma &amp; Kayıt Silme:</strong> Kimlik numarasını girin; sistem veritabanı, çakışma ve kota kontrolünü otomatik yapar. Hatalı kayıtları silerken onay penceresi çıkar.</span>
                     </li>
                     <li className="flex gap-2">
-                      <div className="mt-1 min-w-[5px] h-[5px] rounded-full bg-blue-400"></div>
-                      <span><strong>Denetimi Bitir:</strong> Hedef sayıya ulaşıldığında buton aktif olur. Basıldığında liste Excel olarak iner ve etkinlik kapanır.</span>
+                      <div className="mt-1.5 min-w-[5px] h-[5px] rounded-full bg-blue-400"></div>
+                      <span><strong>Denetimi Bitir / Eksik Personel İle Bitir:</strong> Hedef dolduğunda <em>Denetimi Bitir</em>, hedef dolmadıysa <em>Eksik Personel İle Bitir</em> seçeneğiyle listeyi Excel indirip etkinliği kapatabilirsiniz.</span>
+                    </li>
+                    <li className="flex gap-2">
+                      <div className="mt-1.5 min-w-[5px] h-[5px] rounded-full bg-blue-400"></div>
+                      <span><strong>3 Saat Sonunda Otomatik Kapanma:</strong> Bitiş saatinden itibaren 3 saat içinde kapatılmayan etkinlikler, personel durumuna göre (tam veya eksik) sistem tarafından otomatik olarak arşive alınır.</span>
                     </li>
                   </ul>
                 </section>
@@ -518,15 +536,15 @@ const Login: React.FC<LoginProps> = ({ users, onLogin, isDarkMode, onToggleTheme
                 <div className="grid gap-4 text-sm">
                   <div className="flex gap-3">
                     <CheckCircle size={18} className="text-green-600 dark:text-green-400 shrink-0 mt-0.5" />
-                    <p><strong>Veritabanı Kontrolü:</strong> Yeşil renk, kişinin veritabanında olduğunu ve geçerli olduğunu gösterir. Kırmızı renk ve uyarı mesajı, kişinin bulunamadığını veya süresinin dolduğunu belirtir.</p>
+                    <p><strong>Veritabanı Kontrolü:</strong> Yeşil uyarı kişinin veritabanında kayıtlı ve geçerli olduğunu, kırmızı uyarı ise bulunamadığını veya kimlik süresinin dolduğunu gösterir.</p>
                   </div>
                   <div className="flex gap-3">
                     <AlertCircle size={18} className="text-red-600 dark:text-red-400 shrink-0 mt-0.5" />
-                    <p><strong>Çakışma Kontrolü:</strong> Bir kişi aynı anda sadece bir aktif etkinlikte bulunabilir. Çakışma durumunda sistem, hangi etkinlikte ve saat aralığında görevli olduğunu size bildirir.</p>
+                    <p><strong>Çakışma Kontrolü:</strong> Bir kişi aynı saat aralığında yalnızca bir etkinlikte görev alabilir. Çakışma durumunda hangi etkinlikte ve kim tarafından kaydedildiği bildirilir.</p>
                   </div>
                   <div className="flex gap-3">
                     <Info size={18} className="text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" />
-                    <p><strong>Canlı Senkronizasyon:</strong> Sistem internet üzerinden çalışır. Bir bilgisayarda yapılan okutma işlemi, diğer bilgisayarlarda anlık olarak güncellenir.</p>
+                    <p><strong>Canlı Senkronizasyon ve Çevrimdışı Uyarı:</strong> Okutmalar tüm cihazlarda anlık güncellenir. İnternet bağlantınız koptuğunda ekranın üstünde kırmızı çevrimdışı uyarısı görünür ve bağlantı geldiğinde veriler otomatik senkronize olur.</p>
                   </div>
                 </div>
               </section>
