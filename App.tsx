@@ -204,8 +204,29 @@ const App: React.FC = () => {
     }
   };
 
-  // 2. Events Loading — Real-time listener SADECE ACTIVE events için
-  // Passive events TanStack Query ile yönetiliyor
+  // 2. Events Loading — Real-time listener SADECE ACTIVE events için (passiveEvents değişiminde yeniden açılmaz)
+  const activeEventsRef = useRef<Event[]>([]);
+  const passiveEventsRef = useRef<Event[]>(passiveEvents);
+
+  const mergeEvents = useCallback((activeList: Event[], passiveList: Event[]) => {
+    const map = new Map<string, Event>();
+    passiveList.forEach(e => map.set(e.id, e));
+    activeList.forEach(e => map.set(e.id, e));
+    return Array.from(map.values()).sort((a, b) =>
+      new Date(a.startDate).getTime() - new Date(b.startDate).getTime()
+    );
+  }, []);
+
+  useEffect(() => {
+    passiveEventsRef.current = passiveEvents;
+    if (!session.isAuthenticated) return;
+    if (activeEventsRef.current.length === 0 && passiveEvents.length === 0) return;
+
+    const allEvents = mergeEvents(activeEventsRef.current, passiveEvents);
+    setEvents(allEvents);
+    localStorage.setItem('geds_events_cache', JSON.stringify(allEvents));
+  }, [session.isAuthenticated, passiveEvents, mergeEvents]);
+
   useEffect(() => {
     if (!session.isAuthenticated) return;
 
@@ -213,11 +234,13 @@ const App: React.FC = () => {
     const cachedEvents = localStorage.getItem('geds_events_cache');
     if (cachedEvents) {
       try {
-        setEvents(JSON.parse(cachedEvents));
+        const parsed: Event[] = JSON.parse(cachedEvents);
+        activeEventsRef.current = parsed.filter(e => e.status === 'ACTIVE');
+        setEvents(parsed);
       } catch (e) { /* silent */ }
     }
 
-    // Real-time listener: SADECE ACTIVE events
+    // Real-time listener: SADECE ACTIVE events (oturum boyunca tek bağlantı)
     console.log('📡 Events real-time listener başlatılıyor (sadece ACTIVE)...');
     const q = query(
       collection(db, 'events'),
@@ -225,17 +248,14 @@ const App: React.FC = () => {
       orderBy('startDate', 'asc')
     );
 
-    const unsubscribe = onSnapshot(q, async (snapshot) => {
+    const unsubscribe = onSnapshot(q, (snapshot) => {
       const activeEvents: Event[] = snapshot.docs.map(doc => doc.data() as Event);
+      activeEventsRef.current = activeEvents;
 
-      // Passive events'i TanStack Query'den al
-      const allEvents = [...activeEvents, ...passiveEvents].sort((a, b) =>
-        new Date(a.startDate).getTime() - new Date(b.startDate).getTime()
-      );
-
+      const allEvents = mergeEvents(activeEvents, passiveEventsRef.current);
       setEvents(allEvents);
       localStorage.setItem('geds_events_cache', JSON.stringify(allEvents));
-      console.log(`✅ Events güncellendi (real-time): ${activeEvents.length} active, ${passiveEvents.length} passive`);
+      console.log(`✅ Events güncellendi (real-time): ${activeEvents.length} active, ${passiveEventsRef.current.length} passive`);
     }, (error) => {
       console.error('Events listener error:', error);
     });
@@ -244,7 +264,7 @@ const App: React.FC = () => {
       console.log('🔌 Events listener kapatıldı.');
       unsubscribe();
     };
-  }, [session.isAuthenticated, passiveEvents]);
+  }, [session.isAuthenticated, mergeEvents]);
 
   // Auto-sync events to cache (ensures optimistic updates persist across page refreshes)
   useEffect(() => {
@@ -512,40 +532,6 @@ const App: React.FC = () => {
     }
   }, [scannedEntries]);
 
-  // Başka cihazdan giriş nedeniyle oturum kapatıldıysa presence cleanup'ta lastActive=0 yazmayı engelle
-  const kickedByAnotherDeviceRef = useRef(false);
-
-  // --- Presence Tracking ---
-  useEffect(() => {
-    if (session.isAuthenticated && session.currentUser) {
-      kickedByAnotherDeviceRef.current = false;
-      const userRef = doc(db, 'users', session.currentUser.id);
-
-      const updatePresence = () => {
-        updateDoc(userRef, { lastActive: Date.now() }).catch(() => { });
-      };
-
-      updatePresence(); // Giriş yapıldığında anında güncelle
-      const intervalId = setInterval(updatePresence, 60000); // Her 1 dakikada bir güncelle
-
-      const handleUnload = () => {
-        if (!kickedByAnotherDeviceRef.current) {
-          updateDoc(userRef, { lastActive: 0 }).catch(() => { });
-        }
-      };
-
-      window.addEventListener('beforeunload', handleUnload);
-
-      return () => {
-        clearInterval(intervalId);
-        window.removeEventListener('beforeunload', handleUnload);
-        if (!kickedByAnotherDeviceRef.current) {
-          updateDoc(userRef, { lastActive: 0 }).catch(() => { });
-        }
-      };
-    }
-  }, [session.isAuthenticated, session.currentUser?.id]);
-
   // --- Handlers ---
 
   const clearLogoutNotice = useCallback(() => {
@@ -651,7 +637,6 @@ const App: React.FC = () => {
         const data = snapshot.data() as { activeSessionId?: string };
         if (data.activeSessionId && data.activeSessionId !== currentSessionId) {
           console.warn('⚠️ Başka bir cihazdan giriş tespit edildi. Mevcut oturum sonlandırılıyor.');
-          kickedByAnotherDeviceRef.current = true;
           handleForcedLogout(CONCURRENT_LOGIN_MESSAGE);
         }
       },
@@ -858,13 +843,9 @@ const App: React.FC = () => {
   const handleStartAudit = (eventId: string, companyName?: string) => {
     setActiveEventId(eventId);
     setActiveCompanyName(companyName || null);
-    handleSyncEventData(eventId, true); // Background sync to ensure counters match actual document count
   };
 
   const handleEndAudit = () => {
-    if (activeEventId) {
-      handleSyncEventData(activeEventId, true); // Sync on exit
-    }
     setActiveEventId(null);
     setActiveCompanyName(null);
   };
