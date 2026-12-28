@@ -1865,6 +1865,9 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   <div className="flex items-center gap-3">
                     <Activity className="text-blue-500" size={20} />
                     <span className="font-bold text-gray-800 dark:text-gray-200 text-base">Personel Akreditasyon İstatistikleri</span>
+                    <span className="bg-gray-300 dark:bg-gray-700 text-gray-700 dark:text-gray-300 text-xs px-2.5 py-0.5 rounded-full font-bold shadow-sm">
+                      {isStatsLoading ? '...' : personnelStats.length}
+                    </span>
                   </div>
                   {expandedUserTabs.includes('personnel-stats')
                     ? <ChevronUp className="text-gray-500" size={20} />
