@@ -80,7 +80,7 @@ const Login: React.FC<LoginProps> = ({ users, onLogin, isDarkMode, onToggleTheme
           setError('Bu hesaba yönetici girişi yetkisi verilmemiştir.');
           return;
         }
-        await onLogin(user);
+        onLogin(user);
       } else {
         console.log('❌ Login failed - user not found');
         setError('Kullanıcı adı veya şifre hatalı.');

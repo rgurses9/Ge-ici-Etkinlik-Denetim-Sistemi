@@ -565,7 +565,9 @@ const App: React.FC = () => {
     }
   }, []);
 
-  const handleLogin = async (user: User) => {
+  const pendingSessionWriteRef = useRef<Promise<void> | null>(null);
+
+  const handleLogin = (user: User) => {
     const sessionId = generateSessionId();
     const newSession: SessionState = {
       isAuthenticated: true,
@@ -573,14 +575,13 @@ const App: React.FC = () => {
       sessionId,
     };
 
-    try {
-      await setDoc(doc(db, 'user_sessions', user.id), {
-        activeSessionId: sessionId,
-        updatedAt: Date.now(),
-      });
-    } catch (e) {
+    // Oturum kimliğini arka planda Firestore'a yaz — giriş ekranını bekletme (anında giriş)
+    pendingSessionWriteRef.current = setDoc(doc(db, 'user_sessions', user.id), {
+      activeSessionId: sessionId,
+      updatedAt: Date.now(),
+    }).catch((e) => {
       console.error('Error updating activeSessionId on login:', e);
-    }
+    });
 
     clearLogoutNotice();
     writeLastActivity(Date.now());
@@ -650,25 +651,40 @@ const App: React.FC = () => {
     }
 
     const currentSessionId = session.sessionId;
-    const unsubscribe = onSnapshot(
-      sessionRef,
-      (snapshot) => {
-        // Yerel önbellekten gelen eski verilerle yanlış çıkış tetiklenmesini engelle
-        if (snapshot.metadata.fromCache || !snapshot.exists()) return;
+    let isCancelled = false;
+    let unsubscribe: (() => void) | null = null;
 
-        const data = snapshot.data() as { activeSessionId?: string };
-        if (data.activeSessionId && data.activeSessionId !== currentSessionId) {
-          console.warn('⚠️ Başka bir cihazdan giriş tespit edildi. Mevcut oturum sonlandırılıyor.');
-          handleForcedLogout(CONCURRENT_LOGIN_MESSAGE);
-        }
-      },
-      (error) => {
-        console.error('Active session listener error:', error);
+    const startSessionWatcher = async () => {
+      // Kendi giriş yazmamız bitmeden dinleyiciyi açma (eski oturum kimliğiyle çakışmayı önler)
+      if (pendingSessionWriteRef.current) {
+        await pendingSessionWriteRef.current;
+        pendingSessionWriteRef.current = null;
       }
-    );
+      if (isCancelled) return;
+
+      unsubscribe = onSnapshot(
+        sessionRef,
+        (snapshot) => {
+          // Yerel önbellekten gelen eski verilerle yanlış çıkış tetiklenmesini engelle
+          if (snapshot.metadata.fromCache || !snapshot.exists()) return;
+
+          const data = snapshot.data() as { activeSessionId?: string };
+          if (data.activeSessionId && data.activeSessionId !== currentSessionId) {
+            console.warn('⚠️ Başka bir cihazdan giriş tespit edildi. Mevcut oturum sonlandırılıyor.');
+            handleForcedLogout(CONCURRENT_LOGIN_MESSAGE);
+          }
+        },
+        (error) => {
+          console.error('Active session listener error:', error);
+        }
+      );
+    };
+
+    startSessionWatcher();
 
     return () => {
-      unsubscribe();
+      isCancelled = true;
+      if (unsubscribe) unsubscribe();
     };
   }, [session.isAuthenticated, session.currentUser?.id, session.sessionId, handleForcedLogout]);
 
